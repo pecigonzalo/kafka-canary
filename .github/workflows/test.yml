@@ -55,5 +55,42 @@ jobs:
           go-version-file: "go.mod"
           cache: true
       - run: go mod download
-      - run: go test -v -cover ./...
+      - run: go test -short -race -v -cover -count=1 ./...
         timeout-minutes: 10
+
+  integration:
+    name: Integration tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go mod download
+      - run: go test -race -v -count=1 ./integration/...
+        timeout-minutes: 20
+
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - uses: azure/setup-helm@v5
+      - name: Lint chart
+        run: helm lint --strict charts/kafka-canary
+      - name: Render chart
+        run: |
+          helm template kafka-canary charts/kafka-canary > rendered.yaml
+          helm template kafka-canary charts/kafka-canary --set replicaCount=2 --set serviceMonitor.enabled=true > rendered-ops.yaml
+      - name: Validate manifests
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+          kubeconform -strict -ignore-missing-schemas -kubernetes-version 1.32.0 rendered.yaml rendered-ops.yaml
