@@ -1,4 +1,4 @@
-FROM golang:1.20-alpine as builder
+FROM golang:1.27-alpine AS builder
 
 ARG VERSION
 
@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 go build \
   -X main.version=${VERSION}" \
   -a -o bin/kafka-canary cmd/kafka-canary/*
 
-FROM alpine:3.17
+FROM alpine:3.25
 
 ARG VERSION
 
