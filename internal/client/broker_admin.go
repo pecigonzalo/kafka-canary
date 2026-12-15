@@ -148,7 +148,7 @@ func (c *BrokerAdmin) GetBrokers(ctx context.Context) ([]BrokerInfo, error) {
 
 	resp, err := c.client.Metadata(ctx, &kafka.MetadataRequest{})
 	if err != nil {
-		return brokerInfo, nil
+		return brokerInfo, err
 	}
 
 	for _, b := range resp.Brokers {

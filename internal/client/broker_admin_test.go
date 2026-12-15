@@ -9,6 +9,7 @@ import (
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewBrokerAdmin(t *testing.T) {
@@ -237,6 +238,19 @@ func TestBrokerAdmin_GetBrokers(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestBrokerAdmin_GetBrokersError(t *testing.T) {
+	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
+	mockKafkaAdminClient.
+		On("Metadata", mock.Anything, mock.Anything).
+		Return(&kafka.MetadataResponse{}, errors.New("metadata failed"))
+
+	admin := &BrokerAdmin{client: mockKafkaAdminClient}
+	brokers, err := admin.GetBrokers(context.Background())
+
+	require.Error(t, err)
+	assert.Empty(t, brokers)
 }
 
 func TestBrokerAdmin_AddPartitions(t *testing.T) {
