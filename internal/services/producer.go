@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -29,7 +30,7 @@ type producerService struct {
 	canaryConfig *canary.Config
 	logger       *zerolog.Logger
 	// index of the next message to send
-	index int
+	index atomic.Int64
 }
 
 func NewProducerService(client client.Producer, canaryConfig canary.Config, logger *zerolog.Logger) ProducerService {
@@ -71,19 +72,18 @@ func NewProducerService(client client.Producer, canaryConfig canary.Config, logg
 }
 
 func (s *producerService) Send(ctx context.Context, partitionAssignments []int) {
-	numPartitions := len(partitionAssignments)
-	for i := 0; i < numPartitions; i++ {
-		go func(i int) {
+	for _, partition := range partitionAssignments {
+		go func(partition int) {
 			value := s.newCanaryMessage()
 			msg := client.Message{
-				Partition: i,
+				Partition: partition,
 				Value:     []byte(value.JSON()),
 			}
 			s.logger.Debug().
 				Str("value", value.String()).
-				Int("partition", i).
+				Int("partition", partition).
 				Msg("Sending message")
-			partitionString := strconv.Itoa(i)
+			partitionString := strconv.Itoa(partition)
 
 			err := s.client.Write(ctx, msg)
 			timestamp := time.Now().UnixMilli()
@@ -96,11 +96,11 @@ func (s *producerService) Send(ctx context.Context, partitionAssignments []int) 
 				duration := timestamp - value.Timestamp
 				recordsProducedLatency.WithLabelValues(partitionString).Observe(float64(duration))
 				s.logger.Info().
-					Int("partition", i).
+					Int("partition", partition).
 					Int64("duration", duration).
 					Msg("Message sent")
 			}
-		}(i)
+		}(partition)
 	}
 }
 
@@ -114,11 +114,10 @@ func (s *producerService) Close() {
 }
 
 func (s *producerService) newCanaryMessage() CanaryMessage {
-	s.index++
 	timestamp := time.Now().UnixMilli()
 	cm := CanaryMessage{
 		ProducerID: s.canaryConfig.ClientID,
-		MessageID:  s.index,
+		MessageID:  int(s.index.Add(1)),
 		Timestamp:  timestamp,
 	}
 	return cm
