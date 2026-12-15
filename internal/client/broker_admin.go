@@ -3,9 +3,12 @@ package client
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/segmentio/kafka-go"
 )
+
+const adminRequestTimeout = 30 * time.Second
 
 // A Kafka admin client that uses the Brokers API
 //
@@ -217,6 +220,7 @@ func (c *BrokerAdmin) AssignPartitions(ctx context.Context, name string, assignm
 	resp, err := c.client.AlterPartitionReassignments(ctx, &kafka.AlterPartitionReassignmentsRequest{
 		Topic:       name,
 		Assignments: requestAssignments,
+		Timeout:     adminRequestTimeout,
 	})
 	if err != nil {
 		return err
@@ -236,6 +240,7 @@ func (c *BrokerAdmin) RunLeaderElection(ctx context.Context, name string, partit
 	resp, err := c.client.ElectLeaders(ctx, &kafka.ElectLeadersRequest{
 		Topic:      name,
 		Partitions: partitions,
+		Timeout:    adminRequestTimeout,
 	})
 	if err != nil {
 		return err
