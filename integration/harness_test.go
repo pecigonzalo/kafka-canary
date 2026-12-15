@@ -26,7 +26,9 @@ import (
 const kafkaImageTag = "3.9.1"
 
 type kafkaCluster struct {
-	brokers []string
+	brokers    []string
+	pool       *dockertest.Pool
+	containers []*dockertest.Resource
 }
 
 func (k *kafkaCluster) connectorConfig() client.ConnectorConfig {
@@ -34,6 +36,32 @@ func (k *kafkaCluster) connectorConfig() client.ConnectorConfig {
 		ClientID:    "kafka-canary-integration",
 		BrokerAddrs: append([]string(nil), k.brokers...),
 	}
+}
+
+func (k *kafkaCluster) stopBroker(t *testing.T, index int) {
+	t.Helper()
+	require.NoError(t, k.pool.Client.StopContainer(k.containers[index].Container.ID, 10))
+}
+
+func (k *kafkaCluster) startBroker(t *testing.T, index int) {
+	t.Helper()
+	require.NoError(t, k.pool.Client.StartContainer(k.containers[index].Container.ID, nil))
+	k.waitForBroker(t, index)
+}
+
+func (k *kafkaCluster) waitForBroker(t *testing.T, index int) {
+	t.Helper()
+	address := k.brokers[index]
+	k.pool.MaxWait = 90 * time.Second
+	require.NoError(t, k.pool.Retry(func() error {
+		conn, err := kafka.Dial("tcp", address)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
+		_, err = conn.ApiVersions()
+		return err
+	}))
 }
 
 func freeTCPPort(t *testing.T) int {
@@ -218,6 +246,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 
 	cluster := &kafkaCluster{
 		brokers: make([]string, brokerCount),
+		pool:    pool,
 	}
 	containers := make([]*dockertest.Resource, 0, brokerCount)
 	t.Cleanup(func() {
@@ -265,6 +294,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 		require.NoError(t, err)
 		containers = append(containers, container)
 	}
+	cluster.containers = containers
 
 	for _, address := range cluster.brokers {
 		address := address

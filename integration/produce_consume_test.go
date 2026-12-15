@@ -58,7 +58,7 @@ func TestIntegrationProduceConsumeMetrics(t *testing.T) {
 		if value, ok := counterValue("kafka_canary_records_consumed_total", consumerLabels); ok && value >= 1 {
 			return true
 		}
-		producerService.Send(ctx, []int{0})
+		_ = producerService.Send(ctx, []int{0})
 		return false
 	}, 20*time.Second, 250*time.Millisecond)
 

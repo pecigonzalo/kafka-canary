@@ -128,7 +128,13 @@ func (cm *CanaryManager) reconcile(ctx context.Context) {
 		cm.logger.Warn().Err(err).Msg("Error reconciling topic")
 		return
 	}
-	cm.markReconcileSuccess()
+
+	sendCtx, cancel := context.WithTimeout(ctx, cm.canaryConfig.ReconcileInterval)
+	defer cancel()
 	// producer has to send to partitions assigned to brokers
-	cm.producerService.Send(ctx, result.Assignments)
+	if err := cm.producerService.Send(sendCtx, result.Assignments); err != nil {
+		cm.logger.Warn().Err(err).Msg("Error sending canary messages")
+		return
+	}
+	cm.markReconcileSuccess()
 }

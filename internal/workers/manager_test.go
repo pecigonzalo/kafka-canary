@@ -79,11 +79,12 @@ type fakeProducerService struct {
 	recorder *closeRecorder
 }
 
-func (f *fakeProducerService) Send(_ context.Context, assignments []int) {
+func (f *fakeProducerService) Send(_ context.Context, assignments []int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	f.sends = append(f.sends, append([]int(nil), assignments...))
+	return nil
 }
 
 func (f *fakeProducerService) Close() {

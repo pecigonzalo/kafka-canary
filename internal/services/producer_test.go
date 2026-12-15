@@ -85,7 +85,7 @@ func TestProducerServiceSendSuccess(t *testing.T) {
 	}, &logger)
 
 	partitions := []int{2, 5, 9}
-	service.Send(context.Background(), partitions)
+	require.NoError(t, service.Send(context.Background(), partitions))
 
 	require.Eventually(t, func() bool {
 		return len(producer.snapshot()) == len(partitions)
@@ -128,7 +128,7 @@ func TestProducerServiceSendFailure(t *testing.T) {
 		ProducerLatencyBuckets: []float64{1, 10, 100},
 	}, &logger)
 
-	service.Send(context.Background(), []int{0, 1})
+	require.Error(t, service.Send(context.Background(), []int{0, 1}))
 
 	require.Eventually(t, func() bool {
 		return len(producer.snapshot()) == 2

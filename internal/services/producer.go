@@ -2,7 +2,10 @@ package services
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,7 +24,7 @@ var (
 )
 
 type ProducerService interface {
-	Send(context.Context, []int)
+	Send(context.Context, []int) error
 	Close()
 }
 
@@ -71,9 +74,15 @@ func NewProducerService(client client.Producer, canaryConfig canary.Config, logg
 	}
 }
 
-func (s *producerService) Send(ctx context.Context, partitionAssignments []int) {
+func (s *producerService) Send(ctx context.Context, partitionAssignments []int) error {
+	var wg sync.WaitGroup
+	errs := make(chan error, len(partitionAssignments))
+
 	for _, partition := range partitionAssignments {
+		wg.Add(1)
 		go func(partition int) {
+			defer wg.Done()
+
 			value := s.newCanaryMessage()
 			msg := client.Message{
 				Partition: partition,
@@ -92,6 +101,7 @@ func (s *producerService) Send(ctx context.Context, partitionAssignments []int) 
 			if err != nil {
 				recordsProducedFailed.WithLabelValues(partitionString).Inc()
 				s.logger.Warn().Msgf("Error sending message: %v", err)
+				errs <- fmt.Errorf("write to partition %d: %w", partition, err)
 			} else {
 				duration := timestamp - value.Timestamp
 				recordsProducedLatency.WithLabelValues(partitionString).Observe(float64(duration))
@@ -102,6 +112,14 @@ func (s *producerService) Send(ctx context.Context, partitionAssignments []int) 
 			}
 		}(partition)
 	}
+	wg.Wait()
+	close(errs)
+
+	var errList []error
+	for err := range errs {
+		errList = append(errList, err)
+	}
+	return errors.Join(errList...)
 }
 
 func (s *producerService) Close() {
