@@ -1,11 +1,11 @@
 # Kafka Canary
 
-This is a `kafka-go` implementation of the [strimzi-canary](https://github.com/strimzi/strimzi-canary), with the goal of being independant of the Strimzi platform while taking a lot of inspiration from it.
-The canary tool acts as an indicator of whether Apache Kafka® clusters are operating correctly. This is achieved by creating a canary topic and periodically producing and consuming events on the topic and getting metrics out of these exchanges.
+This is a `kafka-go` implementation of [strimzi-canary](https://github.com/strimzi/strimzi-canary), with the goal of being independent of the Strimzi platform while taking inspiration from it.
+The canary tool indicates whether Apache Kafka® clusters operate correctly. It creates a canary topic, periodically produces and consumes messages on the topic, and exposes Prometheus metrics for those operations.
 
 ## Motivation
 
-The `kafka-go` library provides a better interface than `sarama` which is used by `strimzi-canary` and its easier to maintain. Furthermore, `strimzi-canary` goals are aligned with those of the Strimzi platform. The goal of this project is to provide a general canary implementation, to be used with Strimzi, DYI Kafka, AWS MSK, etc.
+The `kafka-go` library provides a better interface than `sarama`, which `strimzi-canary` uses, and it is easier to maintain. `strimzi-canary` goals are aligned with those of the Strimzi platform. The goal of this project is to provide a general canary implementation for Strimzi, DIY Kafka, AWS MSK, and other Kafka deployments.
 
 ## State
 
@@ -13,13 +13,14 @@ The `kafka-go` library provides a better interface than `sarama` which is used b
 
 - [ ] Tests
   - [x] Client interface
-  - [ ] Service behaviour
+  - [x] Topic service behaviour
     - [x] Expected metrics increase
     - [x] Expected handling
-      - [x] Topics does not exist
+      - [x] Topic does not exist
       - [x] Topic partitions diff
       - [x] Topic config diff
       - [x] Topic change
+  - [ ] Producer and consumer service behaviour
   - [ ] Integration tests
 - [x] Implement core monitors
   - [x] Topic activities
@@ -27,12 +28,12 @@ The `kafka-go` library provides a better interface than `sarama` which is used b
   - [x] Consumer
 - [x] Configuration
   - [x] Environment variables
-  - [x] Configuration File
+  - [x] Configuration file
   - [x] Arguments
 - [x] Support files
-  - [x] Kuberentes deployment example
+  - [ ] Kubernetes deployment example
   - [x] Helm chart
-- [ ] Usage docs
+- [x] Usage docs
 
 ## Requirements
 
@@ -40,8 +41,135 @@ The `kafka-go` library provides a better interface than `sarama` which is used b
 
 ### Optional
 
-- [direnv](https://direnv.net/)
 - [Nix](https://nixos.org/) with [Flakes](https://nixos.wiki/wiki/Flakes)
+
+## Quick start
+
+Run the canary against a Kafka cluster:
+
+```bash
+go run ./cmd/kafka-canary --brokers localhost:9092
+```
+
+Or run the container image:
+
+```bash
+docker run --rm -p 9898:9898 -p 8081:8081 ghcr.io/pecigonzalo/kafka-canary --brokers kafka:9092
+```
+
+The canary creates the `__kafka_canary` topic when it does not exist, reconciles its partitions with the cluster brokers, then produces and consumes one message per partition on each reconcile interval.
+
+Check the service:
+
+```bash
+curl http://localhost:9898/healthz
+curl http://localhost:9898/readyz
+curl http://localhost:9898/metrics
+```
+
+## Configuration
+
+The canary reads configuration from flags, environment variables, and a YAML configuration file. Flag values take precedence over environment variables, which take precedence over the configuration file, which takes precedence over defaults.
+
+The binary reads `config.yaml` from `/etc/kafka-canary` and the current working directory.
+
+### Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--brokers` | | Kafka broker addresses |
+| `--host` | | Host to bind the HTTP server to |
+| `--port` | `9898` | HTTP port |
+| `--output` | `json` | Log output format, `console` or `json` |
+| `--level` | `info` | Log level, `debug`, `info`, `warn`, `error`, `fatal`, or `panic` |
+| `--canary.topic` | `__kafka_canary` | Canary topic name |
+| `--canary.client-id` | `kafka-canary` | Producer client ID |
+| `--canary.consumer-group-id` | `kafka-canary-group` | Consumer group ID |
+| `--canary.reconcile-interval` | `5s` | Topic reconciliation interval |
+| `--canary.producer-latency-buckets` | `100,500,1000,1500,2000,4000,8000` | Producer latency histogram buckets in milliseconds |
+| `--canary.endtoend-latency-buckets` | `100,500,1000,2000,8000,10000,12000,15000` | End-to-end latency histogram buckets in milliseconds |
+| `--canary.status-check-interval` | `30s` | Status check interval |
+| `--canary.bootstrap-backoff-max-attempts` | `10` | Bootstrap backoff maximum attempts |
+| `--canary.bootstrap-backoff-scale` | `5s` | Bootstrap backoff scale |
+| `-v`, `--version` | `false` | Print the version and exit |
+
+The status check and bootstrap backoff settings are parsed but not used by the current worker.
+
+### Environment variables
+
+Set the `KAFKA_CANARY_` prefix followed by the full configuration key, replacing `.` and `-` with `_`.
+
+```bash
+export KAFKA_CANARY_LEVEL=debug
+export KAFKA_CANARY_OUTPUT=console
+export KAFKA_CANARY_API_PORT=9898
+export KAFKA_CANARY_CANARY_TOPIC=my_canary
+export KAFKA_CANARY_KAFKA_BROKER_ADDRS=broker-a:9092
+```
+
+### Configuration file
+
+```yaml
+level: info
+output: json
+shutdown-timeout: 30s
+api:
+  port: 9898
+canary:
+  topic: __kafka_canary
+  client-id: kafka-canary
+  consumer-group-id: kafka-canary-group
+  reconcile-interval: 5s
+kafka:
+  broker-addrs:
+    - broker-a:9092
+  tls:
+    enabled: false
+    ca-cert-path: /etc/kafka-canary/ca.crt
+  sasl:
+    enabled: true
+    mechanism: scram-sha-512
+    username: canary
+    password: secret
+```
+
+SASL mechanisms are `aws-msk-iam`, `plain`, `scram-sha-256`, and `scram-sha-512`. The `aws-msk-iam` mechanism uses the default AWS credential chain and AWS region. TLS settings are `enabled`, `cert-path`, `key-path`, `ca-cert-path`, `server-name`, and `skip-verify`.
+
+## Metrics and health
+
+The HTTP server exposes `/metrics`, `/healthz`, and `/readyz` on the configured port. The binary also starts a listener on port `8081` that serves `/metrics` and `/healthz`.
+
+Metrics use the `kafka_canary` namespace:
+
+- `kafka_canary_records_produced_total` and `kafka_canary_records_produced_failed_total`
+- `kafka_canary_records_produced_latency`
+- `kafka_canary_records_consumed_total` and `kafka_canary_records_consumer_error_total`
+- `kafka_canary_records_consumed_latency`
+- `kafka_canary_topic_creation_failed_total`
+- `kafka_canary_topic_describe_cluster_error_total` and `kafka_canary_topic_describe_error_total`
+- `kafka_canary_topic_alter_assignments_error_total` and `kafka_canary_topic_alter_configuration_error_total`
+
+## Helm
+
+Install the chart from the OCI registry:
+
+```bash
+helm install kafka-canary oci://ghcr.io/pecigonzalo/charts/kafka-canary \
+  --set 'env.KAFKA_CANARY_KAFKA_BROKER_ADDRS=broker-a:9092'
+```
+
+Set `env` for environment variables and `config` for the YAML configuration mounted at `/etc/kafka-canary/config.yaml`. The chart also configures the image, service, service account, resource requests and limits, probes, and scheduling options.
+
+## Development
+
+```bash
+make build
+make test
+make lint
+make generate
+```
+
+With Nix, run `nix develop` to enter the development shell.
 
 ## Thanks
 
