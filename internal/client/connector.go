@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -8,12 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	sigv4 "github.com/aws/aws-sdk-go/aws/signer/v4"
+	sigv4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/segmentio/kafka-go"
 	"github.com/segmentio/kafka-go/sasl"
-	"github.com/segmentio/kafka-go/sasl/aws_msk_iam"
 	"github.com/segmentio/kafka-go/sasl/plain"
 	"github.com/segmentio/kafka-go/sasl/scram"
 )
@@ -79,13 +78,18 @@ func NewConnector(config ConnectorConfig) (*Connector, error) {
 	if config.SASL.Enabled {
 		switch config.SASL.Mechanism {
 		case SASLMechanismAWSMSKIAM:
-			sess := session.Must(session.NewSession())
-			signer := sigv4.NewSigner(sess.Config.Credentials)
-			region := aws.StringValue(sess.Config.Region)
+			cfg, err := awsconfig.LoadDefaultConfig(context.Background())
+			if err != nil {
+				return nil, fmt.Errorf("load AWS config: %w", err)
+			}
+			if cfg.Region == "" {
+				return nil, fmt.Errorf("AWS region is required for the %s SASL mechanism", SASLMechanismAWSMSKIAM)
+			}
 
-			mechanismClient = &aws_msk_iam.Mechanism{
-				Signer: signer,
-				Region: region,
+			mechanismClient = &mskIAMMechanism{
+				Credentials: cfg.Credentials,
+				Signer:      sigv4.NewSigner(),
+				Region:      cfg.Region,
 			}
 		case SASLMechanismPlain:
 			mechanismClient = plain.Mechanism{
