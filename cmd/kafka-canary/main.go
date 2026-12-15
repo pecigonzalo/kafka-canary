@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -36,11 +37,16 @@ func main() {
 	fs := setupFlags()
 	versionFlag := fs.BoolP("version", "v", false, "get version number")
 
-	parseConfigFile()
+	if err := parseConfigFile(); err != nil {
+		exitError(err, 2, "Load config failed")
+	}
 	parseEnvVariables()
 	parseFlags(fs, versionFlag)
 
-	config := unmarshalConfig()
+	config, err := unmarshalConfig()
+	if err != nil {
+		exitError(err, 2, "Config unmarshal failed")
+	}
 
 	logger := setupLogger(config)
 
@@ -137,16 +143,18 @@ func setupFlags() *pflag.FlagSet {
 	return fs
 }
 
-func parseConfigFile() {
+func parseConfigFile() error {
 	viper.SetConfigName("config")
 	viper.SetConfigType("yaml")
 	viper.AddConfigPath("/etc/kafka-canary")
 	viper.AddConfigPath(".")
 	if err := viper.ReadInConfig(); err != nil {
-		if err != err.(viper.ConfigFileNotFoundError) {
-			exitError(err, 2, "Load config failed")
+		var notFound viper.ConfigFileNotFoundError
+		if !errors.As(err, &notFound) {
+			return err
 		}
 	}
+	return nil
 }
 
 func parseEnvVariables() {
@@ -208,14 +216,14 @@ func setupLogger(config Config) zerolog.Logger {
 	return logger
 }
 
-func unmarshalConfig() Config {
+func unmarshalConfig() (Config, error) {
 	var config Config
 
 	if err := viper.Unmarshal(&config); err != nil {
-		exitError(err, 2, "Config unmarshal failed")
+		return Config{}, err
 	}
 
-	return config
+	return config, nil
 }
 
 func exitError(err error, code int, msg string) {

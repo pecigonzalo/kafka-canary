@@ -36,16 +36,16 @@ func NewServer(config *Config, logger *zerolog.Logger) (*Server, error) {
 		logger: logger,
 	}
 
+	// Register Handlers
+	srv.router.Handle("/metrics", promhttp.Handler())
+	srv.router.HandleFunc("/healthz", srv.healthzHandler).Methods("GET")
+	srv.router.HandleFunc("/readyz", srv.readyzHandler).Methods("GET")
+
 	return srv, nil
 }
 
 func (s *Server) ListenAndServe() (*http.Server, *int32, *int32) {
 	go s.startMetricsServer()
-
-	// Register Handlers
-	s.router.Handle("/metrics", promhttp.Handler())
-	s.router.HandleFunc("/healthz", s.healthzHandler).Methods("GET")
-	s.router.HandleFunc("/readyz", s.readyzHandler).Methods("GET")
 
 	// Register middlewares
 	logger := s.logger.With().Logger()
