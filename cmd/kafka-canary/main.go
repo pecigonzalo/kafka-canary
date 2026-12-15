@@ -98,7 +98,9 @@ func main() {
 
 	// start canary manager
 	canaryManager := workers.NewCanaryManager(config.Canary, topicService, producerService, consumerService, &logger)
-	canaryManager.Start(ctx)
+	if err := canaryManager.Start(ctx); err != nil {
+		logger.Fatal().Err(err).Msg("Error starting canary manager")
+	}
 
 	// graceful shutdown
 	stopCh := signals.SetupSignalHandler()

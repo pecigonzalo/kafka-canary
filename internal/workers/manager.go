@@ -3,6 +3,7 @@ package workers
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 // Worker interface exposing main operations on canary workers
 type Worker interface {
-	Start(ctx context.Context)
+	Start(ctx context.Context) error
 	Stop()
 }
 
@@ -46,17 +47,18 @@ func NewCanaryManager(canaryConfig canary.Config,
 	return &cm
 }
 
-// Start runs a first reconcile and start a timer for periodic reconciling
-func (cm *CanaryManager) Start(ctx context.Context) {
+// Start runs a first reconcile and starts a timer for periodic reconciling
+func (cm *CanaryManager) Start(ctx context.Context) error {
 	cm.logger.Info().Msg("Starting canary manager")
+
+	if _, err := cm.topicService.Reconcile(ctx); err != nil {
+		cm.logger.Error().Err(err).Msg("Error starting canary manager")
+		return fmt.Errorf("initial reconcile: %w", err)
+	}
 
 	cm.stop = make(chan struct{})
 	cm.syncStop.Add(1)
 
-	_, err := cm.topicService.Reconcile(ctx)
-	if err != nil {
-		cm.logger.Fatal().Err(err).Msg("Error starting canary manager")
-	}
 	// consumer will subscribe to the topic so all partitions (even if we have less brokers)
 	cm.consumerService.Consume(ctx)
 
@@ -75,6 +77,8 @@ func (cm *CanaryManager) Start(ctx context.Context) {
 			}
 		}
 	}()
+
+	return nil
 }
 
 // Stop stops the services and the reconcile timer
