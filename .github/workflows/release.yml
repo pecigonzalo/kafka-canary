@@ -12,7 +12,28 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go mod download
+      - run: go test -short -race -count=1 ./...
+      - run: go test -race -count=1 ./integration/...
+        timeout-minutes: 20
+      - name: Lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          args: --timeout=10m
+
   package:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,6 +54,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   chart:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -58,7 +80,7 @@ jobs:
 
       - name: Publish Helm chart to GHCR
         run: |
-          echo ${{ secrets.GITHUB_TOKEN }} | helm registry login ghcr.io/pecigonzalo/charts --username ${{ github.repository_owner }} --password-stdin
+          echo ${{ secrets.GITHUB_TOKEN }} | helm registry login ghcr.io --username ${{ github.repository_owner }} --password-stdin
           helm package charts/kafka-canary
           helm push kafka-canary-${{ steps.meta.outputs.version }}.tgz oci://ghcr.io/pecigonzalo/charts
           rm kafka-canary-${{ steps.meta.outputs.version }}.tgz

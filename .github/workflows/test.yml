@@ -94,3 +94,25 @@ jobs:
         run: |
           go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
           kubeconform -strict -ignore-missing-schemas -kubernetes-version 1.32.0 rendered.yaml rendered-ops.yaml
+
+  release:
+    name: GoReleaser dry run
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go mod download
+      - run: go install github.com/vektra/mockery/v2@v2.53.8
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          args: check
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          args: release --snapshot --clean
