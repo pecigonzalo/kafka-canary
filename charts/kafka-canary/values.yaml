@@ -30,7 +30,7 @@ podSecurityContext: {}
 securityContext: {}
 
 env:
-  KAFKA_CANARY_LEVEL: debug
+  KAFKA_CANARY_LEVEL: info
 
 service:
   type: ClusterIP
