@@ -34,4 +34,4 @@ RUN chown -R app:app ./
 
 USER app
 
-CMD ["./kafka-canary"]
+ENTRYPOINT ["./kafka-canary"]

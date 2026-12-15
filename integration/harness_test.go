@@ -26,9 +26,10 @@ import (
 const kafkaImageTag = "3.9.1"
 
 type kafkaCluster struct {
-	brokers    []string
-	pool       *dockertest.Pool
-	containers []*dockertest.Resource
+	brokers     []string
+	networkName string
+	pool        *dockertest.Pool
+	containers  []*dockertest.Resource
 }
 
 func (k *kafkaCluster) connectorConfig() client.ConnectorConfig {
@@ -232,7 +233,8 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 	require.NoError(t, pool.Client.Ping())
 	pool.MaxWait = 90 * time.Second
 
-	network, err := pool.CreateNetwork(fmt.Sprintf("kafka-canary-test-%d", time.Now().UnixNano()))
+	networkName := fmt.Sprintf("kafka-canary-test-%d", time.Now().UnixNano())
+	network, err := pool.CreateNetwork(networkName)
 	require.NoError(t, err)
 
 	const (
@@ -245,8 +247,9 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 	}
 
 	cluster := &kafkaCluster{
-		brokers: make([]string, brokerCount),
-		pool:    pool,
+		brokers:     make([]string, brokerCount),
+		networkName: networkName,
+		pool:        pool,
 	}
 	containers := make([]*dockertest.Resource, 0, brokerCount)
 	t.Cleanup(func() {
