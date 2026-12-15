@@ -254,6 +254,44 @@ func TestConsumerServiceConsumeParseError(t *testing.T) {
 	}
 }
 
+func TestConsumerServiceContextCancellationDisconnectionError(t *testing.T) {
+	useFreshRegistry(t)
+	started := make(chan struct{})
+	fetchReturned := make(chan struct{})
+	var fetchCalls atomic.Int32
+	consumer := &fakeConsumer{}
+	consumer.fetch = func(ctx context.Context) (*client.Message, error) {
+		if fetchCalls.Add(1) == 1 {
+			close(started)
+			<-ctx.Done()
+			close(fetchReturned)
+		}
+		return nil, io.EOF
+	}
+	logger := zerolog.Nop()
+	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	service.Consume(ctx)
+	<-started
+	cancel()
+	select {
+	case <-fetchReturned:
+	case <-time.After(time.Second):
+		t.Fatal("fetch did not return after context cancellation")
+	}
+
+	require.Never(t, func() bool {
+		return fetchCalls.Load() > 1
+	}, 50*time.Millisecond, 5*time.Millisecond)
+	assert.Equal(t, int32(1), fetchCalls.Load())
+	assert.Equal(t, 0, testutil.CollectAndCount(recordsConsumed))
+	assert.Equal(t, 0, testutil.CollectAndCount(recordsConsumerFailed))
+
+	service.Close()
+	assert.True(t, consumer.isClosed())
+}
+
 func TestConsumerServiceContextCancellation(t *testing.T) {
 	useFreshRegistry(t)
 	started := make(chan struct{})

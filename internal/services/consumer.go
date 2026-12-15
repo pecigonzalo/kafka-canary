@@ -76,6 +76,10 @@ func (s *consumerService) Consume(ctx context.Context) {
 			message, err := s.client.Fetch(ctx)
 			timestamp := time.Now().UnixMilli()
 			if err != nil {
+				if ctx.Err() != nil {
+					s.logger.Info().Msg("Context closed")
+					return
+				}
 				if client.IsDisconnection(err) {
 					// These errors are recoverable, just try again
 					s.logger.Warn().Err(err).Msgf(
@@ -83,14 +87,10 @@ func (s *consumerService) Consume(ctx context.Context) {
 						err,
 					)
 					continue
-				} else if ctx.Err() != nil {
-					s.logger.Info().Msg("Context closed")
-					return
-				} else {
-					recordsConsumerFailed.WithLabelValues().Inc()
-					s.logger.Error().Err(err).Msg("Error consuming message")
-					continue
 				}
+				recordsConsumerFailed.WithLabelValues().Inc()
+				s.logger.Error().Err(err).Msg("Error consuming message")
+				continue
 			}
 			s.logger.Debug().
 				Int("partition", message.Partition).
