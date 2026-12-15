@@ -74,7 +74,6 @@ func main() {
 			Err(err).
 			Msg("Error starting API service")
 	}
-	httpServer, healthy, ready := srv.ListenAndServe()
 
 	connectorConfig := client.ConnectorConfig{
 		ClientID:    config.Canary.ClientID,
@@ -102,11 +101,14 @@ func main() {
 	}
 	producerService := services.NewProducerService(producer, config.Canary, &logger)
 
-	// start canary manager
 	canaryManager := workers.NewCanaryManager(config.Canary, topicService, producerService, consumerService, &logger)
+	srv.SetHealthCheck(canaryManager.Healthy)
+
+	httpServer, healthy, ready := srv.ListenAndServe()
 	if err := canaryManager.Start(ctx); err != nil {
 		logger.Fatal().Err(err).Msg("Error starting canary manager")
 	}
+	srv.SetReady(true)
 
 	// graceful shutdown
 	stopCh := signals.SetupSignalHandler()

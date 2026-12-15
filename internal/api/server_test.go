@@ -46,6 +46,37 @@ func TestServerHealthAndReadyHandlers(t *testing.T) {
 	}
 }
 
+func TestServerHealthCheck(t *testing.T) {
+	logger := zerolog.Nop()
+	server, err := NewServer(&Config{}, &logger)
+	require.NoError(t, err)
+
+	previousHealthy := atomic.SwapInt32(&healthy, 1)
+	previousReady := atomic.SwapInt32(&ready, 1)
+	t.Cleanup(func() {
+		atomic.StoreInt32(&healthy, previousHealthy)
+		atomic.StoreInt32(&ready, previousReady)
+	})
+
+	healthyCheck := false
+	server.SetHealthCheck(func() bool { return healthyCheck })
+
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	recorder := httptest.NewRecorder()
+	server.router.ServeHTTP(recorder, req)
+	assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+
+	readyReq := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	readyRecorder := httptest.NewRecorder()
+	server.router.ServeHTTP(readyRecorder, readyReq)
+	assert.Equal(t, http.StatusOK, readyRecorder.Code)
+
+	healthyCheck = true
+	recorder = httptest.NewRecorder()
+	server.router.ServeHTTP(recorder, req)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+}
+
 func TestServerMetricsHandler(t *testing.T) {
 	logger := zerolog.Nop()
 	server, err := NewServer(&Config{}, &logger)

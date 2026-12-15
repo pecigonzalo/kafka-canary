@@ -66,6 +66,13 @@ func (f *fakeTopicService) reconcileCount() int {
 	return f.reconcileCalls
 }
 
+func (f *fakeTopicService) setReconcileError(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.reconcileErr = err
+}
+
 type fakeProducerService struct {
 	mu       sync.Mutex
 	sends    [][]int
@@ -140,6 +147,34 @@ func TestCanaryManagerStartError(t *testing.T) {
 	assert.Equal(t, 0, consumerService.consumeCount())
 	assert.Equal(t, 0, producerService.sendCount())
 	assert.Empty(t, recorder.snapshot())
+}
+
+func TestCanaryManagerHealth(t *testing.T) {
+	recorder := &closeRecorder{}
+	topicService := &fakeTopicService{recorder: recorder}
+	producerService := &fakeProducerService{recorder: recorder}
+	consumerService := &fakeConsumerService{recorder: recorder}
+	logger := zerolog.Nop()
+	manager := NewCanaryManager(canary.Config{
+		ReconcileInterval:   5 * time.Millisecond,
+		StatusCheckInterval: 30 * time.Millisecond,
+	}, topicService, producerService, consumerService, &logger)
+
+	assert.True(t, manager.Healthy())
+	require.NoError(t, manager.Start(context.Background()))
+	assert.True(t, manager.Healthy())
+
+	topicService.setReconcileError(errors.New("kafka unavailable"))
+	require.Eventually(t, func() bool {
+		return !manager.Healthy()
+	}, time.Second, time.Millisecond)
+
+	topicService.setReconcileError(nil)
+	require.Eventually(t, func() bool {
+		return manager.Healthy()
+	}, time.Second, time.Millisecond)
+
+	manager.Stop()
 }
 
 func TestCanaryManagerReconcilesAndStops(t *testing.T) {

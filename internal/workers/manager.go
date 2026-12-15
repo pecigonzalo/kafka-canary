@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -21,22 +22,25 @@ type Worker interface {
 
 // CanaryManager defines the manager driving the different producer, consumer and topic services
 type CanaryManager struct {
-	canaryConfig    *canary.Config
-	topicService    services.TopicService
-	producerService services.ProducerService
-	consumerService services.ConsumerService
-	stop            chan struct{}
-	syncStop        sync.WaitGroup
-	logger          *zerolog.Logger
+	canaryConfig         *canary.Config
+	topicService         services.TopicService
+	producerService      services.ProducerService
+	consumerService      services.ConsumerService
+	stop                 chan struct{}
+	syncStop             sync.WaitGroup
+	lastReconcileSuccess atomic.Int64
+	logger               *zerolog.Logger
 }
 
-// NewCanaryManager returns an instance of the cananry manager worker
+const defaultStatusCheckInterval = 30 * time.Second
+
+// NewCanaryManager returns an instance of the canary manager worker.
 func NewCanaryManager(canaryConfig canary.Config,
 	topicService services.TopicService,
 	producerService services.ProducerService,
 	consumerService services.ConsumerService,
 	logger *zerolog.Logger,
-) Worker {
+) *CanaryManager {
 	cm := CanaryManager{
 		canaryConfig:    &canaryConfig,
 		topicService:    topicService,
@@ -55,6 +59,7 @@ func (cm *CanaryManager) Start(ctx context.Context) error {
 		cm.logger.Error().Err(err).Msg("Error starting canary manager")
 		return fmt.Errorf("initial reconcile: %w", err)
 	}
+	cm.markReconcileSuccess()
 
 	cm.stop = make(chan struct{})
 	cm.syncStop.Add(1)
@@ -81,6 +86,25 @@ func (cm *CanaryManager) Start(ctx context.Context) error {
 	return nil
 }
 
+// Healthy reports whether the reconcile loop made progress recently.
+func (cm *CanaryManager) Healthy() bool {
+	last := cm.lastReconcileSuccess.Load()
+	if last == 0 {
+		return true
+	}
+
+	interval := cm.canaryConfig.StatusCheckInterval
+	if interval <= 0 {
+		interval = defaultStatusCheckInterval
+	}
+
+	return time.Since(time.Unix(0, last)) <= interval
+}
+
+func (cm *CanaryManager) markReconcileSuccess() {
+	cm.lastReconcileSuccess.Store(time.Now().UnixNano())
+}
+
 // Stop stops the services and the reconcile timer
 func (cm *CanaryManager) Stop() {
 	cm.logger.Info().Msg("Stopping canary manager")
@@ -99,8 +123,12 @@ func (cm *CanaryManager) Stop() {
 func (cm *CanaryManager) reconcile(ctx context.Context) {
 	cm.logger.Info().Msg("Canary manager reconcile")
 
-	if result, err := cm.topicService.Reconcile(ctx); err == nil {
-		// producer has to send to partitions assigned to brokers
-		cm.producerService.Send(ctx, result.Assignments)
+	result, err := cm.topicService.Reconcile(ctx)
+	if err != nil {
+		cm.logger.Warn().Err(err).Msg("Error reconciling topic")
+		return
 	}
+	cm.markReconcileSuccess()
+	// producer has to send to partitions assigned to brokers
+	cm.producerService.Send(ctx, result.Assignments)
 }

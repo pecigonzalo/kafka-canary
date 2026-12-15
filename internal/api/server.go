@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,9 @@ type Server struct {
 	handler http.Handler
 	chain   alice.Chain
 	logger  *zerolog.Logger
+
+	healthCheckMu sync.RWMutex
+	healthCheck   func() bool
 }
 
 func NewServer(config *Config, logger *zerolog.Logger) (*Server, error) {
@@ -71,11 +75,34 @@ func (s *Server) ListenAndServe() (*http.Server, *int32, *int32) {
 	// create the http server
 	srv := s.startServer()
 
-	// signal Kubernetes the server is ready to receive traffic
 	atomic.StoreInt32(&healthy, 1)
-	atomic.StoreInt32(&ready, 1)
 
 	return srv, &healthy, &ready
+}
+
+// SetReady sets the Kubernetes readiness state.
+func (s *Server) SetReady(isReady bool) {
+	if isReady {
+		atomic.StoreInt32(&ready, 1)
+		return
+	}
+	atomic.StoreInt32(&ready, 0)
+}
+
+// SetHealthCheck sets an optional callback that must return true for healthz to pass.
+func (s *Server) SetHealthCheck(check func() bool) {
+	s.healthCheckMu.Lock()
+	defer s.healthCheckMu.Unlock()
+
+	s.healthCheck = check
+}
+
+func (s *Server) isHealthy() bool {
+	s.healthCheckMu.RLock()
+	check := s.healthCheck
+	s.healthCheckMu.RUnlock()
+
+	return check == nil || check()
 }
 
 func (s *Server) startServer() *http.Server {
@@ -126,7 +153,7 @@ func (s *Server) startMetricsServer() {
 }
 
 func (s *Server) healthzHandler(w http.ResponseWriter, r *http.Request) {
-	if atomic.LoadInt32(&healthy) == 1 {
+	if atomic.LoadInt32(&healthy) == 1 && s.isHealthy() {
 		s.JSONResponse(w, r, map[string]string{"status": "OK"})
 		return
 	}
