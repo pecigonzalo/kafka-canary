@@ -45,7 +45,7 @@ func TestIntegrationTopicConfigReconciliation(t *testing.T) {
 	require.NoError(t, admin.CreateTopic(
 		context.Background(),
 		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{1}}},
+		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0}}},
 		map[string]string{"cleanup.policy": "compact"},
 	))
 	waitForTopic(t, admin, topic)
@@ -70,7 +70,7 @@ func TestIntegrationTopicPartitionReconciliation(t *testing.T) {
 	require.NoError(t, admin.CreateTopic(
 		context.Background(),
 		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{1, 2, 3}}},
+		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0, 1, 2}}},
 		nil,
 	))
 	waitForTopic(t, admin, topic)

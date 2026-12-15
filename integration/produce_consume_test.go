@@ -23,7 +23,7 @@ func TestIntegrationProduceConsumeMetrics(t *testing.T) {
 	require.NoError(t, admin.CreateTopic(
 		context.Background(),
 		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{1}}},
+		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0}}},
 		nil,
 	))
 	waitForTopic(t, admin, topic)

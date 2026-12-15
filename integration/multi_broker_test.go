@@ -42,7 +42,7 @@ func TestIntegrationMultiBrokerTopicLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, topicInfo.Partitions, 3)
 	for _, partition := range topicInfo.Partitions {
-		assert.ElementsMatch(t, []int{1, 2, 3}, partition.Replicas)
+		assert.ElementsMatch(t, []int{0, 1, 2}, partition.Replicas)
 	}
 
 	useFreshMetrics(t)

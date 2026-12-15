@@ -287,62 +287,40 @@ func (s *topicService) createTopic(ctx context.Context, brokers []client.BrokerI
 
 func (s *topicService) requestAssignments(ctx context.Context, currentPartitions int, brokers []client.BrokerInfo) []client.PartitionAssignment {
 	brokersNumber := len(brokers)
+	if brokersNumber == 0 {
+		s.logger.Warn().Msg("No brokers available for partition assignment")
+		return nil
+	}
+
 	partitions := max(currentPartitions, brokersNumber)
 	replicationFactor := min(brokersNumber, 3)
 	minISR := max(1, replicationFactor-1)
 
-	sort.Slice(brokers, func(i, j int) bool {
-		return brokers[i].ID < brokers[j].ID
+	orderedBrokers := append([]client.BrokerInfo(nil), brokers...)
+	sort.Slice(orderedBrokers, func(i, j int) bool {
+		return orderedBrokers[i].ID < orderedBrokers[j].ID
 	})
 
-	rackMap := make(map[string][]client.BrokerInfo)
-	var rackNames []string
 	brokersWithRack := 0
-
-	for _, broker := range brokers {
+	for _, broker := range orderedBrokers {
 		if broker.Rack != "" {
 			brokersWithRack++
-			if _, ok := rackMap[broker.Rack]; !ok {
-				rackMap[broker.Rack] = make([]client.BrokerInfo, 0)
-				rackNames = append(rackNames, broker.Rack)
-			}
-			rackMap[broker.Rack] = append(rackMap[broker.Rack], broker)
 		}
 	}
-
-	if len(brokers) != brokersWithRack {
-		if brokersWithRack > 0 {
-			s.logger.Warn().
-				Str("brokersWithRack", fmt.Sprintf("%d/%d", brokersNumber, brokersWithRack)).
-				Msg("Some brokers lack rack assignment, topic will not use rack awareness")
-		} else {
-			index := 0
-			for {
-				again := false
-
-				for _, rackName := range rackNames {
-					brokerList := rackMap[rackName]
-					if len(brokerList) > 0 {
-						var head client.BrokerInfo
-						head, rackMap[rackName] = brokerList[0], brokerList[1:]
-						brokers[index] = head
-						index++
-						again = true
-					}
-				}
-
-				if !again {
-					break
-				}
-			}
-		}
+	switch {
+	case brokersWithRack == brokersNumber:
+		orderedBrokers = orderBrokersByRack(orderedBrokers)
+	case brokersWithRack > 0:
+		s.logger.Warn().
+			Str("brokersWithRack", fmt.Sprintf("%d/%d", brokersNumber, brokersWithRack)).
+			Msg("Some brokers lack rack assignment, topic will not use rack awareness")
 	}
 
-	assignments := []client.PartitionAssignment{}
+	assignments := make([]client.PartitionAssignment, 0, partitions)
 	for p := 0; p < partitions; p++ {
-		replicas := []int{}
+		replicas := make([]int, 0, replicationFactor)
 		for r := 0; r < replicationFactor; r++ {
-			replicas = append(replicas, r+1)
+			replicas = append(replicas, orderedBrokers[(p+r)%brokersNumber].ID)
 		}
 		assignments = append(assignments, client.PartitionAssignment{
 			ID:       p,
@@ -356,6 +334,30 @@ func (s *topicService) requestAssignments(ctx context.Context, currentPartitions
 		Msg("Requested partition assignment")
 
 	return assignments
+}
+
+func orderBrokersByRack(brokers []client.BrokerInfo) []client.BrokerInfo {
+	rackMap := make(map[string][]client.BrokerInfo)
+	for _, broker := range brokers {
+		rackMap[broker.Rack] = append(rackMap[broker.Rack], broker)
+	}
+
+	rackNames := make([]string, 0, len(rackMap))
+	for rack := range rackMap {
+		rackNames = append(rackNames, rack)
+	}
+	sort.Strings(rackNames)
+
+	ordered := make([]client.BrokerInfo, 0, len(brokers))
+	for len(ordered) < len(brokers) {
+		for _, rack := range rackNames {
+			if brokerList := rackMap[rack]; len(brokerList) > 0 {
+				ordered = append(ordered, brokerList[0])
+				rackMap[rack] = brokerList[1:]
+			}
+		}
+	}
+	return ordered
 }
 
 func max(x, y int) int {

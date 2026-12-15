@@ -243,7 +243,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 	)
 	voters := make([]string, brokerCount)
 	for i := 0; i < brokerCount; i++ {
-		voters[i] = fmt.Sprintf("%d@kafka-%d:%d", i+1, i, controllerPort)
+		voters[i] = fmt.Sprintf("%d@kafka-%d:%d", i, i, controllerPort)
 	}
 
 	cluster := &kafkaCluster{
@@ -275,7 +275,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 			Tag:          kafkaImageTag,
 			ExposedPorts: []string{port + "/tcp"},
 			Env: []string{
-				fmt.Sprintf("KAFKA_NODE_ID=%d", i+1),
+				fmt.Sprintf("KAFKA_NODE_ID=%d", i),
 				"KAFKA_PROCESS_ROLES=broker,controller",
 				"KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER",
 				"KAFKA_CONTROLLER_QUORUM_VOTERS=" + strings.Join(voters, ","),
