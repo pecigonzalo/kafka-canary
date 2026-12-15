@@ -161,7 +161,28 @@ helm install kafka-canary oci://ghcr.io/pecigonzalo/charts/kafka-canary \
 
 Set `env` for environment variables and `config` for the YAML configuration mounted at `/etc/kafka-canary/config.yaml`. To keep SASL credentials out of ConfigMaps and values, create a Secret containing `config.yaml` and set `existingSecret`, or create a Secret with `username` and `password` keys and set `saslCredentials.existingSecret` to inject them as environment variables.
 
-The chart also configures the image, service, service account, security contexts, resource requests and limits, probes, termination grace period, and scheduling options.
+The chart also configures the image, service, service account, security contexts, resource requests and limits, probes, termination grace period, and scheduling options. Enable `serviceMonitor.enabled` when the Prometheus Operator is installed, and enable `replicaCount` greater than one to render a PodDisruptionBudget.
+
+## Operations
+
+`/readyz` becomes ready after the initial Kafka reconciliation succeeds. `/healthz` fails when reconciliation makes no progress within `canary.status-check-interval`.
+
+Alert examples:
+
+- `increase(kafka_canary_records_produced_failed_total[5m]) > 0`
+- `increase(kafka_canary_records_consumer_error_total[5m]) > 0`
+- `increase(kafka_canary_topic_creation_failed_total[5m]) > 0`
+- `histogram_quantile(0.95, sum by (le) (rate(kafka_canary_records_consumed_latency_bucket[5m]))) > 5000`
+
+Runbook:
+
+1. Check `/readyz` and `/healthz`.
+2. Check logs for Kafka connection, topic reconciliation, and produce or consume errors.
+3. Check broker connectivity, SASL or TLS configuration, and whether the canary topic exists.
+4. Restart the pod to retry initial reconciliation when needed.
+5. Roll back with `helm rollback kafka-canary <revision>` or pin the previous image tag.
+
+Keep `replicaCount` at `1` unless multi-replica behavior is validated. Multiple replicas share the topic and consumer group, so every replica produces to all partitions while the group delivers each message to one replica.
 
 ## Development
 

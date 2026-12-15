@@ -66,6 +66,15 @@ resources:
     cpu: 1
     memory: 512Mi
 
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  additionalLabels: {}
+
+podDisruptionBudget:
+  minAvailable: 1
+
 nodeSelector: {}
 
 tolerations: []
