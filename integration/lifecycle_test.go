@@ -96,7 +96,7 @@ func TestIntegrationBinaryLifecycle(t *testing.T) {
 	select {
 	case err := <-done:
 		require.NoError(t, err, "stdout=%s stderr=%s", stdout.String(), stderr.String())
-	case <-time.After(20 * time.Second):
+	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
 		t.Fatalf("binary did not exit after SIGTERM; stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
@@ -142,7 +142,7 @@ func TestIntegrationContainerLifecycle(t *testing.T) {
 
 	waitForLifecycleReady(t, fmt.Sprintf("http://127.0.0.1:%d", httpPort))
 
-	stop := exec.Command("docker", "stop", "-t", "20", containerName)
+	stop := exec.Command("docker", "stop", "-t", "10", containerName)
 	stopOutput, err := stop.CombinedOutput()
 	require.NoError(t, err, "docker stop failed: %s", stopOutput)
 	inspect := exec.Command("docker", "inspect", "--format", "{{.State.ExitCode}}", containerName)

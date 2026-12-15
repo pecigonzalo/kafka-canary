@@ -65,6 +65,48 @@ func TestShutdownGraceful(t *testing.T) {
 	assert.True(t, worker.isStopped())
 }
 
+type blockingWorker struct {
+	release chan struct{}
+}
+
+func (f *blockingWorker) Start(context.Context) error {
+	return nil
+}
+
+func (f *blockingWorker) Stop() {
+	<-f.release
+}
+
+func TestShutdownGracefulTimeout(t *testing.T) {
+	logger := zerolog.Nop()
+	shutdown, err := NewShutdown(50*time.Millisecond, &logger)
+	require.NoError(t, err)
+	shutdown.readinessDelay = 0
+
+	worker := &blockingWorker{release: make(chan struct{})}
+	healthy := int32(1)
+	ready := int32(1)
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	start := time.Now()
+	go func() {
+		shutdown.Graceful(stopCh, nil, worker, &healthy, &ready)
+		close(done)
+	}()
+
+	close(stopCh)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("graceful shutdown did not return at the timeout")
+	}
+
+	assert.Less(t, time.Since(start), time.Second)
+	assert.Equal(t, int32(0), healthy)
+	assert.Equal(t, int32(0), ready)
+	close(worker.release)
+}
+
 func TestSetupSignalHandler(t *testing.T) {
 	t.Cleanup(func() {
 		signal.Reset(shutdownSignals...)
