@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -8,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ory/dockertest/v3"
 	dc "github.com/ory/dockertest/v3/docker"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
 
@@ -92,7 +95,63 @@ func dockerEndpoint() string {
 	return meta.Endpoints["docker"].Host
 }
 
+func useFreshMetrics(t *testing.T) {
+	t.Helper()
+
+	registry := prometheus.NewRegistry()
+	previousRegisterer := prometheus.DefaultRegisterer
+	previousGatherer := prometheus.DefaultGatherer
+	prometheus.DefaultRegisterer = registry
+	prometheus.DefaultGatherer = registry
+	t.Cleanup(func() {
+		prometheus.DefaultRegisterer = previousRegisterer
+		prometheus.DefaultGatherer = previousGatherer
+	})
+}
+
+func uniqueTopic() string {
+	return fmt.Sprintf("kafka-canary-test-%d", time.Now().UnixNano())
+}
+
+func waitForTopic(t *testing.T, admin client.Admin, topic string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		_, err := admin.GetTopic(context.Background(), topic)
+		return err == nil
+	}, 10*time.Second, 100*time.Millisecond)
+}
+
+func describeTopicConfig(t *testing.T, cluster *kafkaCluster, topic string) map[string]string {
+	t.Helper()
+
+	connector, err := client.NewConnector(cluster.connectorConfig())
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	resp, err := connector.KafkaClient.DescribeConfigs(ctx, &kafka.DescribeConfigsRequest{
+		Resources: []kafka.DescribeConfigRequestResource{{
+			ResourceType: kafka.ResourceTypeTopic,
+			ResourceName: topic,
+		}},
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, resp.Resources)
+	require.NoError(t, resp.Resources[0].Error)
+
+	configs := make(map[string]string, len(resp.Resources[0].ConfigEntries))
+	for _, entry := range resp.Resources[0].ConfigEntries {
+		configs[entry.ConfigName] = entry.ConfigValue
+	}
+	return configs
+}
+
 func startKafka(t *testing.T) *kafkaCluster {
+	t.Helper()
+	return startKafkaCluster(t, 1)
+}
+
+func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -101,53 +160,95 @@ func startKafka(t *testing.T) *kafkaCluster {
 	pool, err := dockertest.NewPool(dockerEndpoint())
 	require.NoError(t, err)
 	require.NoError(t, pool.Client.Ping())
-	pool.MaxWait = 60 * time.Second
+	pool.MaxWait = 90 * time.Second
 
-	hostPort := freeTCPPort(t)
-	port := strconv.Itoa(hostPort)
-	resource, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Hostname:     "kafka-0",
-		Repository:   "docker.io/apache/kafka",
-		Tag:          kafkaImageTag,
-		ExposedPorts: []string{port + "/tcp"},
-		Env: []string{
-			"KAFKA_NODE_ID=1",
-			"KAFKA_PROCESS_ROLES=broker,controller",
-			"KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER",
-			"KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:29093",
-			fmt.Sprintf("KAFKA_LISTENERS=CONTROLLER://:29093,PLAINTEXT_HOST://:%s,PLAINTEXT://:19092", port),
-			fmt.Sprintf("KAFKA_ADVERTISED_LISTENERS=PLAINTEXT_HOST://localhost:%s,PLAINTEXT://localhost:19092", port),
-			"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT",
-			"KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT",
-			"CLUSTER_ID=4L6g3nShT-eMCtK--X86sw",
-			"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1",
-			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1",
-			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1",
-			"KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0",
-			"KAFKA_LOG_DIRS=/tmp/kraft-combined-logs",
-		},
-		PortBindings: map[dc.Port][]dc.PortBinding{
-			dc.Port(port + "/tcp"): {{HostIP: "127.0.0.1", HostPort: port}},
-		},
-	})
+	network, err := pool.CreateNetwork(fmt.Sprintf("kafka-canary-test-%d", time.Now().UnixNano()))
 	require.NoError(t, err)
+
+	const (
+		controllerPort = 29093
+		internalPort   = 19092
+	)
+	voters := make([]string, brokerCount)
+	for i := 0; i < brokerCount; i++ {
+		voters[i] = fmt.Sprintf("%d@kafka-%d:%d", i+1, i, controllerPort)
+	}
+
+	cluster := &kafkaCluster{
+		brokers: make([]string, brokerCount),
+	}
+	containers := make([]*dockertest.Resource, 0, brokerCount)
 	t.Cleanup(func() {
-		if err := pool.Purge(resource); err != nil {
-			t.Logf("failed to purge Kafka container: %v", err)
+		for _, container := range containers {
+			if err := pool.Purge(container); err != nil {
+				t.Logf("failed to purge Kafka container: %v", err)
+			}
+		}
+		if err := pool.RemoveNetwork(network); err != nil {
+			t.Logf("failed to remove Docker network: %v", err)
 		}
 	})
 
-	cluster := &kafkaCluster{
-		brokers: []string{"127.0.0.1:" + port},
+	for i := 0; i < brokerCount; i++ {
+		hostPort := freeTCPPort(t)
+		port := strconv.Itoa(hostPort)
+		cluster.brokers[i] = "127.0.0.1:" + port
+		minISR := max(1, brokerCount-1)
+		container, err := pool.RunWithOptions(&dockertest.RunOptions{
+			Hostname:     fmt.Sprintf("kafka-%d", i),
+			NetworkID:    network.Network.ID,
+			Repository:   "docker.io/apache/kafka",
+			Tag:          kafkaImageTag,
+			ExposedPorts: []string{port + "/tcp"},
+			Env: []string{
+				fmt.Sprintf("KAFKA_NODE_ID=%d", i+1),
+				"KAFKA_PROCESS_ROLES=broker,controller",
+				"KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER",
+				"KAFKA_CONTROLLER_QUORUM_VOTERS=" + strings.Join(voters, ","),
+				fmt.Sprintf("KAFKA_LISTENERS=CONTROLLER://:%d,PLAINTEXT_HOST://:%s,PLAINTEXT://:%d", controllerPort, port, internalPort),
+				fmt.Sprintf("KAFKA_ADVERTISED_LISTENERS=PLAINTEXT_HOST://localhost:%s,PLAINTEXT://kafka-%d:%d", port, i, internalPort),
+				"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT",
+				"KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT",
+				"CLUSTER_ID=4L6g3nShT-eMCtK--X86sw",
+				fmt.Sprintf("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=%d", brokerCount),
+				fmt.Sprintf("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=%d", brokerCount),
+				fmt.Sprintf("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=%d", minISR),
+				"KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0",
+				"KAFKA_LOG_DIRS=/tmp/kraft-combined-logs",
+			},
+			PortBindings: map[dc.Port][]dc.PortBinding{
+				dc.Port(port + "/tcp"): {{HostIP: "127.0.0.1", HostPort: port}},
+			},
+		})
+		require.NoError(t, err)
+		containers = append(containers, container)
+	}
+
+	for _, address := range cluster.brokers {
+		address := address
+		require.NoError(t, pool.Retry(func() error {
+			conn, err := kafka.Dial("tcp", address)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = conn.Close() }()
+			_, err = conn.ApiVersions()
+			return err
+		}))
 	}
 	require.NoError(t, pool.Retry(func() error {
-		conn, err := kafka.Dial("tcp", cluster.brokers[0])
+		admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
 		if err != nil {
 			return err
 		}
-		defer func() { _ = conn.Close() }()
-		_, err = conn.ApiVersions()
-		return err
+		brokers, err := admin.GetBrokers(context.Background())
+		if err != nil {
+			return err
+		}
+		if len(brokers) != brokerCount {
+			return fmt.Errorf("expected %d brokers, got %d", brokerCount, len(brokers))
+		}
+		return nil
 	}))
 
 	return cluster
