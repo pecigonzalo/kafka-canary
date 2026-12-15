@@ -8,6 +8,9 @@ import (
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pecigonzalo/kafka-canary/internal/canary"
+	"github.com/pecigonzalo/kafka-canary/internal/client"
 )
 
 func resetViper(t *testing.T) {
@@ -74,6 +77,58 @@ kafka:
 	assert.Equal(t, "flag-client", config.Canary.ClientID)
 	assert.Equal(t, 30*time.Second, config.ShutdownTimeout)
 	assert.Equal(t, 9898, config.API.Port)
+	require.NoError(t, config.Validate())
+}
+
+func validConfig() Config {
+	return Config{
+		ShutdownTimeout: 30 * time.Second,
+		Canary: canary.Config{
+			ReconcileInterval:   5 * time.Second,
+			StatusCheckInterval: 30 * time.Second,
+		},
+		Kafka: client.ConnectorConfig{
+			BrokerAddrs: []string{"broker:9092"},
+		},
+	}
+}
+
+func TestConfigValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*Config)
+		wantErr bool
+	}{
+		{name: "valid"},
+		{name: "missing brokers", mutate: func(c *Config) { c.Kafka.BrokerAddrs = nil }, wantErr: true},
+		{name: "empty broker", mutate: func(c *Config) { c.Kafka.BrokerAddrs = []string{" "} }, wantErr: true},
+		{name: "zero shutdown timeout", mutate: func(c *Config) { c.ShutdownTimeout = 0 }, wantErr: true},
+		{name: "negative reconcile interval", mutate: func(c *Config) { c.Canary.ReconcileInterval = -time.Second }, wantErr: true},
+		{name: "zero status interval", mutate: func(c *Config) { c.Canary.StatusCheckInterval = 0 }, wantErr: true},
+		{
+			name: "invalid SASL mechanism",
+			mutate: func(c *Config) {
+				c.Kafka.SASL.Enabled = true
+				c.Kafka.SASL.Mechanism = "invalid"
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := validConfig()
+			if tt.mutate != nil {
+				tt.mutate(&config)
+			}
+			err := config.Validate()
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
 }
 
 func TestUnmarshalConfigError(t *testing.T) {

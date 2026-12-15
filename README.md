@@ -89,12 +89,10 @@ The binary reads `config.yaml` from `/etc/kafka-canary` and the current working 
 | `--canary.reconcile-interval` | `5s` | Topic reconciliation interval |
 | `--canary.producer-latency-buckets` | `100,500,1000,1500,2000,4000,8000` | Producer latency histogram buckets in milliseconds |
 | `--canary.endtoend-latency-buckets` | `100,500,1000,2000,8000,10000,12000,15000` | End-to-end latency histogram buckets in milliseconds |
-| `--canary.status-check-interval` | `30s` | Status check interval |
-| `--canary.bootstrap-backoff-max-attempts` | `10` | Bootstrap backoff maximum attempts |
-| `--canary.bootstrap-backoff-scale` | `5s` | Bootstrap backoff scale |
+| `--canary.status-check-interval` | `30s` | Health window for reconcile progress |
 | `-v`, `--version` | `false` | Print the version and exit |
 
-The status check and bootstrap backoff settings are parsed but not used by the current worker.
+Configuration validation fails when Kafka broker addresses are missing, durations are not greater than zero, or SASL is enabled with an unsupported mechanism.
 
 ### Environment variables
 
@@ -121,6 +119,7 @@ canary:
   client-id: kafka-canary
   consumer-group-id: kafka-canary-group
   reconcile-interval: 5s
+  status-check-interval: 30s
 kafka:
   broker-addrs:
     - broker-a:9092

@@ -47,6 +47,9 @@ func main() {
 	if err != nil {
 		exitError(err, 2, "Config unmarshal failed")
 	}
+	if err := config.Validate(); err != nil {
+		exitError(err, 2, "Invalid config")
+	}
 
 	logger := setupLogger(config)
 
@@ -64,9 +67,8 @@ func main() {
 		Msg("Starting Kafka Canary")
 
 	srvCfg := &api.Config{
-		Host:    config.API.Host,
-		Port:    config.API.Port,
-		Service: config.API.Service,
+		Host: config.API.Host,
+		Port: config.API.Port,
 	}
 	srv, err := api.NewServer(srvCfg, &logger)
 	if err != nil {
@@ -139,9 +141,7 @@ func setupFlags() *pflag.FlagSet {
 		"e2e latency buckets",
 	)
 	fs.Duration("canary.reconcile-interval", 5*time.Second, "Reconcile interval")
-	fs.Duration("canary.status-check-interval", 30*time.Second, "Status check interval")
-	fs.Int("canary.bootstrap-backoff-max-attempts", 10, "Bootstrap backoff max attempts")
-	fs.Duration("canary.bootstrap-backoff-scale", 5*time.Second, "Bootstrap backoff scale")
+	fs.Duration("canary.status-check-interval", 30*time.Second, "Health window for reconcile progress")
 
 	return fs
 }
@@ -227,6 +227,32 @@ func unmarshalConfig() (Config, error) {
 	}
 
 	return config, nil
+}
+
+func (c Config) Validate() error {
+	if len(c.Kafka.BrokerAddrs) == 0 {
+		return errors.New("at least one Kafka broker address is required")
+	}
+	for _, addr := range c.Kafka.BrokerAddrs {
+		if strings.TrimSpace(addr) == "" {
+			return errors.New("kafka broker address must not be empty")
+		}
+	}
+	if c.ShutdownTimeout <= 0 {
+		return errors.New("shutdown-timeout must be greater than zero")
+	}
+	if c.Canary.ReconcileInterval <= 0 {
+		return errors.New("canary.reconcile-interval must be greater than zero")
+	}
+	if c.Canary.StatusCheckInterval <= 0 {
+		return errors.New("canary.status-check-interval must be greater than zero")
+	}
+	if c.Kafka.SASL.Enabled {
+		if _, err := client.SASLNameToMechanism(string(c.Kafka.SASL.Mechanism)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func exitError(err error, code int, msg string) {
