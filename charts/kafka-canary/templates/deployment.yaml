@@ -33,6 +33,24 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+          {{- if .Values.saslCredentials.existingSecret }}
+            - name: KAFKA_CANARY_KAFKA_SASL_ENABLED
+              value: "true"
+          {{- if .Values.saslCredentials.mechanism }}
+            - name: KAFKA_CANARY_KAFKA_SASL_MECHANISM
+              value: {{ .Values.saslCredentials.mechanism | quote }}
+          {{- end }}
+            - name: KAFKA_CANARY_KAFKA_SASL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.saslCredentials.existingSecret }}
+                  key: {{ .Values.saslCredentials.usernameKey }}
+            - name: KAFKA_CANARY_KAFKA_SASL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.saslCredentials.existingSecret }}
+                  key: {{ .Values.saslCredentials.passwordKey }}
+          {{- end }}
           {{- range $key, $val := .Values.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
@@ -52,9 +70,10 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            {{- if .Values.config }}
+            {{- if or .Values.config .Values.existingSecret }}
             - name: config
-              mountPath: /etc/kafka-canary/
+              mountPath: /etc/kafka-canary
+              readOnly: true
             {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -69,7 +88,11 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       volumes:
-        {{- if .Values.config }}
+        {{- if .Values.existingSecret }}
+        - name: config
+          secret:
+            secretName: {{ .Values.existingSecret }}
+        {{- else if .Values.config }}
         - name: config
           configMap:
             name: {{ include "kafka-canary.fullname" . }}

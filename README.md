@@ -159,7 +159,9 @@ helm install kafka-canary oci://ghcr.io/pecigonzalo/charts/kafka-canary \
   --set 'env.KAFKA_CANARY_KAFKA_BROKER_ADDRS=broker-a:9092'
 ```
 
-Set `env` for environment variables and `config` for the YAML configuration mounted at `/etc/kafka-canary/config.yaml`. The chart also configures the image, service, service account, resource requests and limits, probes, and scheduling options.
+Set `env` for environment variables and `config` for the YAML configuration mounted at `/etc/kafka-canary/config.yaml`. To keep SASL credentials out of ConfigMaps and values, create a Secret containing `config.yaml` and set `existingSecret`, or create a Secret with `username` and `password` keys and set `saslCredentials.existingSecret` to inject them as environment variables.
+
+The chart also configures the image, service, service account, security contexts, resource requests and limits, probes, termination grace period, and scheduling options.
 
 ## Development
 

@@ -1,3 +1,4 @@
+{{- if and .Values.config (not .Values.existingSecret) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,7 +6,6 @@ metadata:
   labels:
     {{- include "kafka-canary.labels" . | nindent 4 }}
 data:
-  {{- if .Values.config }}
   config.yaml: |
     {{ .Values.config | toYaml | nindent 4 }}
-  {{- end }}
+{{- end }}

@@ -27,9 +27,28 @@ serviceAccount:
 
 podAnnotations: {}
 
-podSecurityContext: {}
+# Reference an existing Secret containing config.yaml to keep credentials out of ConfigMaps.
+existingSecret: ""
 
-securityContext: {}
+# Optionally inject SASL credentials from an existing Secret as environment variables.
+saslCredentials:
+  existingSecret: ""
+  mechanism: ""
+  usernameKey: username
+  passwordKey: password
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
 
 env:
   KAFKA_CANARY_LEVEL: info
