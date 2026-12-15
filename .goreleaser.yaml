@@ -1,3 +1,5 @@
+version: 2
+
 before:
   hooks:
     - go mod tidy
@@ -12,4 +14,4 @@ builds:
       - linux
       - darwin # Only for local testing/development
 snapshot:
-  name_template: "{{ incpatch .Version }}.{{.ShortCommit}}-next"
+  version_template: "{{ incpatch .Version }}.{{.ShortCommit}}-next"
