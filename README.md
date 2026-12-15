@@ -164,10 +164,13 @@ Set `env` for environment variables and `config` for the YAML configuration moun
 
 ```bash
 make build
-make test
+make test             # unit tests with -short and -race
+make test-integration # Kafka integration tests, requires Docker
 make lint
 make generate
 ```
+
+`make test` runs the fast unit suite. Slow Kafka integration tests live in `integration/` and skip when `testing.Short()` is true. Run them with `make test-integration`; they require Docker for the Kafka containers.
 
 With Nix, run `nix develop` to enter the development shell.
 

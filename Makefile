@@ -4,7 +4,11 @@ build:
 
 .PHONY: test
 test:
-	go test -v -cover -race ./...
+	go test -short -v -cover -race ./...
+
+.PHONY: test-integration
+test-integration:
+	go test -v -cover -race ./integration/...
 
 .PHONY: fmt
 fmt:
