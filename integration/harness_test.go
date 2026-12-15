@@ -16,6 +16,7 @@ import (
 	"github.com/ory/dockertest/v3"
 	dc "github.com/ory/dockertest/v3/docker"
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
 
@@ -144,6 +145,47 @@ func describeTopicConfig(t *testing.T, cluster *kafkaCluster, topic string) map[
 		configs[entry.ConfigName] = entry.ConfigValue
 	}
 	return configs
+}
+
+func findMetric(name string, labels map[string]string) (*dto.Metric, bool) {
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		return nil, false
+	}
+	for _, family := range families {
+		if family.GetName() != name {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			matches := true
+			for _, label := range metric.GetLabel() {
+				if want, ok := labels[label.GetName()]; ok && want != label.GetValue() {
+					matches = false
+					break
+				}
+			}
+			if matches {
+				return metric, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func counterValue(name string, labels map[string]string) (float64, bool) {
+	metric, ok := findMetric(name, labels)
+	if !ok || metric.Counter == nil {
+		return 0, false
+	}
+	return metric.Counter.GetValue(), true
+}
+
+func histogramCount(name string, labels map[string]string) (uint64, bool) {
+	metric, ok := findMetric(name, labels)
+	if !ok || metric.Histogram == nil {
+		return 0, false
+	}
+	return metric.Histogram.GetSampleCount(), true
 }
 
 func startKafka(t *testing.T) *kafkaCluster {
