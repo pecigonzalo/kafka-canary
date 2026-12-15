@@ -124,6 +124,7 @@ func setupFlags() *pflag.FlagSet {
 	fs.StringSlice("brokers", []string{}, "Kafka broker address")
 	fs.String("output", "json", "Output target [console, json]")
 	fs.String("level", "info", "Log level [debug, info, warn, error, fatal, panic]")
+	fs.Duration("shutdown-timeout", 30*time.Second, "Graceful shutdown timeout")
 	fs.String("canary.topic", "__kafka_canary", "Name of the topic used by the canary")
 	fs.String("canary.client-id", "kafka-canary", "Id of the producer used by the canary")
 	fs.String("canary.consumer-group-id", "kafka-canary-group", "Id of the consumer group used by the canary")

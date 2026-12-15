@@ -49,8 +49,6 @@ func NewServer(config *Config, logger *zerolog.Logger) (*Server, error) {
 }
 
 func (s *Server) ListenAndServe() (*http.Server, *int32, *int32) {
-	go s.startMetricsServer()
-
 	// Register middlewares
 	logger := s.logger.With().Logger()
 	chain := s.chain.Append(hlog.NewHandler(logger))
@@ -128,28 +126,6 @@ func (s *Server) startServer() *http.Server {
 
 	// return the server and routine
 	return srv
-}
-
-func (s *Server) startMetricsServer() {
-	mux := http.DefaultServeMux
-	mux.Handle("/metrics", promhttp.Handler())
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, err := w.Write([]byte("OK"))
-		if err != nil {
-			s.logger.Err(err).Msg("Write error")
-		}
-	})
-
-	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%v", 8081),
-		Handler: mux,
-	}
-
-	err := srv.ListenAndServe()
-	if err != nil {
-		s.logger.Err(err).Msg("Metrics server error")
-	}
 }
 
 func (s *Server) healthzHandler(w http.ResponseWriter, r *http.Request) {

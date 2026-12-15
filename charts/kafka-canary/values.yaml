@@ -4,6 +4,8 @@
 
 replicaCount: 1
 
+terminationGracePeriodSeconds: 45
+
 image:
   repository: ghcr.io/pecigonzalo/kafka-canary
   pullPolicy: IfNotPresent

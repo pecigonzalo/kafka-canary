@@ -72,6 +72,7 @@ kafka:
 	assert.Equal(t, 15*time.Second, config.Canary.ReconcileInterval)
 	assert.Equal(t, []string{"flag-broker:9092"}, config.Kafka.BrokerAddrs)
 	assert.Equal(t, "flag-client", config.Canary.ClientID)
+	assert.Equal(t, 30*time.Second, config.ShutdownTimeout)
 	assert.Equal(t, 9898, config.API.Port)
 }
 

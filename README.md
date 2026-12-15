@@ -54,7 +54,7 @@ go run ./cmd/kafka-canary --brokers localhost:9092
 Or run the container image:
 
 ```bash
-docker run --rm -p 9898:9898 -p 8081:8081 ghcr.io/pecigonzalo/kafka-canary --brokers kafka:9092
+docker run --rm -p 9898:9898 ghcr.io/pecigonzalo/kafka-canary --brokers kafka:9092
 ```
 
 The canary creates the `__kafka_canary` topic when it does not exist, reconciles its partitions with the cluster brokers, then produces and consumes one message per partition on each reconcile interval.
@@ -82,6 +82,7 @@ The binary reads `config.yaml` from `/etc/kafka-canary` and the current working 
 | `--port` | `9898` | HTTP port |
 | `--output` | `json` | Log output format, `console` or `json` |
 | `--level` | `info` | Log level, `debug`, `info`, `warn`, `error`, `fatal`, or `panic` |
+| `--shutdown-timeout` | `30s` | Graceful shutdown timeout |
 | `--canary.topic` | `__kafka_canary` | Canary topic name |
 | `--canary.client-id` | `kafka-canary` | Producer client ID |
 | `--canary.consumer-group-id` | `kafka-canary-group` | Consumer group ID |
@@ -137,7 +138,7 @@ SASL mechanisms are `aws-msk-iam`, `plain`, `scram-sha-256`, and `scram-sha-512`
 
 ## Metrics and health
 
-The HTTP server exposes `/metrics`, `/healthz`, and `/readyz` on the configured port. The binary also starts a listener on port `8081` that serves `/metrics` and `/healthz`.
+The HTTP server exposes `/metrics`, `/healthz`, and `/readyz` on the configured port.
 
 Metrics use the `kafka_canary` namespace:
 
