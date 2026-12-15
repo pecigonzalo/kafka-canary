@@ -7,33 +7,9 @@ The canary tool indicates whether Apache Kafka® clusters operate correctly. It 
 
 The `kafka-go` library provides a better interface than `sarama`, which `strimzi-canary` uses, and it is easier to maintain. `strimzi-canary` goals are aligned with those of the Strimzi platform. The goal of this project is to provide a general canary implementation for Strimzi, DIY Kafka, AWS MSK, and other Kafka deployments.
 
-## State
+## Status
 
-⚠️ Beta ⚠️
-
-- [ ] Tests
-  - [x] Client interface
-  - [x] Topic service behaviour
-    - [x] Expected metrics increase
-    - [x] Expected handling
-      - [x] Topic does not exist
-      - [x] Topic partitions diff
-      - [x] Topic config diff
-      - [x] Topic change
-  - [ ] Producer and consumer service behaviour
-  - [ ] Integration tests
-- [x] Implement core monitors
-  - [x] Topic activities
-  - [x] Producer
-  - [x] Consumer
-- [x] Configuration
-  - [x] Environment variables
-  - [x] Configuration file
-  - [x] Arguments
-- [x] Support files
-  - [ ] Kubernetes deployment example
-  - [x] Helm chart
-- [x] Usage docs
+Stable v1. Tests cover unit behavior, Kafka integration with real containers, binary and container lifecycle, and Helm chart rendering and schema validation.
 
 ## Requirements
 
@@ -42,6 +18,13 @@ The `kafka-go` library provides a better interface than `sarama`, which `strimzi
 ### Optional
 
 - [Nix](https://nixos.org/) with [Flakes](https://nixos.wiki/wiki/Flakes)
+
+## Compatibility
+
+- Kafka 3.9.x is covered by the integration suite. Newer Kafka versions are not validated yet.
+- `kafka-go` 0.4.51 is used for Kafka protocol support.
+- Configuration flags, environment variables, and YAML keys are stable within major version 1. Breaking configuration changes require a major release.
+- Container images and Helm charts use semantic version tags that match the release tag.
 
 ## Quick start
 
@@ -196,6 +179,28 @@ make generate
 `make test` runs the fast unit suite. Slow Kafka integration tests live in `integration/` and skip when `testing.Short()` is true. Run them with `make test-integration`; they require Docker for the Kafka containers.
 
 With Nix, run `nix develop` to enter the development shell.
+
+## Releasing
+
+1. Ensure the Tests workflow passes on `main`, including unit, integration, chart, and GoReleaser dry-run jobs.
+2. Run local checks:
+
+    ```bash
+    make test
+    make test-integration
+    goreleaser check
+    helm lint --strict charts/kafka-canary
+    ```
+
+3. Create and push a semantic version tag:
+
+    ```bash
+    git tag v1.0.0
+    git push origin v1.0.0
+    ```
+
+4. The Release workflow verifies the tag, runs GoReleaser, publishes container tags, and publishes the Helm chart to GHCR.
+5. Verify the release artifacts, container tags, and chart version. Roll back with `helm rollback kafka-canary <revision>` or pin the previous image tag.
 
 ## Thanks
 
