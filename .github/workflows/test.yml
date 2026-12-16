@@ -28,24 +28,6 @@ jobs:
       - run: go mod download
       - run: go build -v ./cmd/kafka-canary
 
-  generate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: "go.mod"
-          cache: true
-      - run: |
-          go install github.com/vektra/mockery/v2@v2.53.8
-          go generate ./...
-          go mod tidy
-      - name: git diff
-        run: |
-          git diff --compact-summary --exit-code || \
-            (echo; echo "Unexpected difference in directories after code generation. Run 'go generate ./...' command and commit."; exit 1)
-
   test:
     name: Tests
     needs: build

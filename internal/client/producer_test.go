@@ -6,9 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 
-	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
+	"github.com/segmentio/kafka-go"
 )
 
 func TestNewProducerClient(t *testing.T) {
@@ -57,16 +56,16 @@ func TestProducerClient_Write(t *testing.T) {
 		*message,
 	}
 
-	mockWriterClient := mocks.NewKafkaWriterClient(t)
-	mockWriterClientWithError := mocks.NewKafkaWriterClient(t)
-
-	mockWriterClient.
-		On("WriteMessages", mock.Anything, mock.Anything).
-		Return(nil)
-
-	mockWriterClientWithError.
-		On("WriteMessages", mock.Anything, mock.Anything).
-		Return(errors.New("Some error"))
+	fakeWriteClient := &fakeKafkaWriterClient{
+		writeMessages: func(context.Context, ...kafka.Message) error {
+			return nil
+		},
+	}
+	fakeWriteErrorClient := &fakeKafkaWriterClient{
+		writeMessages: func(context.Context, ...kafka.Message) error {
+			return errors.New("Some error")
+		},
+	}
 
 	type fields struct {
 		writer KafkaWriterClient
@@ -83,13 +82,13 @@ func TestProducerClient_Write(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{writer: mockWriterClient},
+			fields:    fields{writer: fakeWriteClient},
 			args:      args{context.Background(), messages},
 			assertion: assert.NoError,
 		},
 		{
 			name:      "Error",
-			fields:    fields{writer: mockWriterClientWithError},
+			fields:    fields{writer: fakeWriteErrorClient},
 			args:      args{context.Background(), messages},
 			assertion: assert.Error,
 		}}
@@ -104,16 +103,16 @@ func TestProducerClient_Write(t *testing.T) {
 }
 
 func TestProducerClient_Close(t *testing.T) {
-	mockWriterClient := mocks.NewKafkaWriterClient(t)
-	mockWriterClientWithError := mocks.NewKafkaWriterClient(t)
-
-	mockWriterClient.
-		On("Close", mock.Anything, mock.Anything).
-		Return(nil)
-
-	mockWriterClientWithError.
-		On("Close", mock.Anything, mock.Anything).
-		Return(errors.New("Some error"))
+	fakeCloseClient := &fakeKafkaWriterClient{
+		close: func() error {
+			return nil
+		},
+	}
+	fakeCloseErrorClient := &fakeKafkaWriterClient{
+		close: func() error {
+			return errors.New("Some error")
+		},
+	}
 
 	type fields struct {
 		writer KafkaWriterClient
@@ -125,12 +124,12 @@ func TestProducerClient_Close(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{writer: mockWriterClient},
+			fields:    fields{writer: fakeCloseClient},
 			assertion: assert.NoError,
 		},
 		{
 			name:      "Error",
-			fields:    fields{writer: mockWriterClientWithError},
+			fields:    fields{writer: fakeCloseErrorClient},
 			assertion: assert.Error,
 		}}
 	for _, tt := range tests {

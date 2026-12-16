@@ -7,10 +7,7 @@ import (
 
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-
-	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 )
 
 func TestNewBrokerAdmin(t *testing.T) {
@@ -37,14 +34,14 @@ func TestNewBrokerAdmin(t *testing.T) {
 }
 
 func TestBrokerAdmin_GetTopic(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("Metadata", mock.Anything, mock.Anything).
-		Return(&kafka.MetadataResponse{
-			Topics:  mockGetTopics(),
-			Brokers: mockGetBrokers(),
-		}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		metadata: func(context.Context, *kafka.MetadataRequest) (*kafka.MetadataResponse, error) {
+			return &kafka.MetadataResponse{
+				Topics:  mockGetTopics(),
+				Brokers: mockGetBrokers(),
+			}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -62,7 +59,7 @@ func TestBrokerAdmin_GetTopic(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args:   args{context.Background(), mockTopicName},
 			want: TopicInfo{Name: mockTopicName, Partitions: []PartitionAssignment{
 				{ID: 0, Replicas: []int{0, 1, 2}},
@@ -84,18 +81,18 @@ func TestBrokerAdmin_GetTopic(t *testing.T) {
 }
 
 func TestBrokerAdmin_CreateTopic(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClientWithError := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("CreateTopics", mock.Anything, mock.Anything).
-		Return(&kafka.CreateTopicsResponse{}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("CreateTopics", mock.Anything, mock.Anything).
-		Return(&kafka.CreateTopicsResponse{
-			Errors: map[string]error{mockTopicName: errors.New("Some error")},
-		}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		createTopics: func(context.Context, *kafka.CreateTopicsRequest) (*kafka.CreateTopicsResponse, error) {
+			return &kafka.CreateTopicsResponse{}, nil
+		},
+	}
+	fakeClientWithError := &fakeKafkaAdminClient{
+		createTopics: func(context.Context, *kafka.CreateTopicsRequest) (*kafka.CreateTopicsResponse, error) {
+			return &kafka.CreateTopicsResponse{
+				Errors: map[string]error{mockTopicName: errors.New("Some error")},
+			}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -114,7 +111,7 @@ func TestBrokerAdmin_CreateTopic(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args: args{context.Background(), mockTopicName,
 				[]PartitionAssignment{
 					{ID: 0, Replicas: []int{0, 1, 2}},
@@ -125,7 +122,7 @@ func TestBrokerAdmin_CreateTopic(t *testing.T) {
 		},
 		{
 			name:      "CatchResponseError",
-			fields:    fields{client: mockKafkaAdminClientWithError},
+			fields:    fields{client: fakeClientWithError},
 			args:      args{context.Background(), mockTopicName, []PartitionAssignment{}, map[string]string{}},
 			assertion: assert.Error,
 		}}
@@ -140,20 +137,20 @@ func TestBrokerAdmin_CreateTopic(t *testing.T) {
 }
 
 func TestBrokerAdmin_UpdateTopicConfig(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClientWithError := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("IncrementalAlterConfigs", mock.Anything, mock.Anything).
-		Return(&kafka.IncrementalAlterConfigsResponse{}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("IncrementalAlterConfigs", mock.Anything, mock.Anything).
-		Return(&kafka.IncrementalAlterConfigsResponse{
-			Resources: []kafka.IncrementalAlterConfigsResponseResource{
-				{Error: errors.New("Some error")},
-			},
-		}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		incrementalAlterConfigs: func(context.Context, *kafka.IncrementalAlterConfigsRequest) (*kafka.IncrementalAlterConfigsResponse, error) {
+			return &kafka.IncrementalAlterConfigsResponse{}, nil
+		},
+	}
+	fakeClientWithError := &fakeKafkaAdminClient{
+		incrementalAlterConfigs: func(context.Context, *kafka.IncrementalAlterConfigsRequest) (*kafka.IncrementalAlterConfigsResponse, error) {
+			return &kafka.IncrementalAlterConfigsResponse{
+				Resources: []kafka.IncrementalAlterConfigsResponseResource{
+					{Error: errors.New("Some error")},
+				},
+			}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -171,7 +168,7 @@ func TestBrokerAdmin_UpdateTopicConfig(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args: args{context.Background(), mockTopicName, map[string]string{
 				"this": "that",
 			}},
@@ -179,7 +176,7 @@ func TestBrokerAdmin_UpdateTopicConfig(t *testing.T) {
 		},
 		{
 			name:   "CatchResponseError",
-			fields: fields{client: mockKafkaAdminClientWithError},
+			fields: fields{client: fakeClientWithError},
 			args: args{context.Background(), mockTopicName, map[string]string{
 				"this": "that",
 			}},
@@ -196,14 +193,14 @@ func TestBrokerAdmin_UpdateTopicConfig(t *testing.T) {
 }
 
 func TestBrokerAdmin_GetBrokers(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("Metadata", mock.Anything, mock.Anything).
-		Return(&kafka.MetadataResponse{
-			Topics:  mockGetTopics(),
-			Brokers: mockGetBrokers(),
-		}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		metadata: func(context.Context, *kafka.MetadataRequest) (*kafka.MetadataResponse, error) {
+			return &kafka.MetadataResponse{
+				Topics:  mockGetTopics(),
+				Brokers: mockGetBrokers(),
+			}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -220,7 +217,7 @@ func TestBrokerAdmin_GetBrokers(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args:   args{context.Background()},
 			want: []BrokerInfo{
 				{ID: 0, Rack: "rack1"},
@@ -242,12 +239,13 @@ func TestBrokerAdmin_GetBrokers(t *testing.T) {
 }
 
 func TestBrokerAdmin_GetBrokersError(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClient.
-		On("Metadata", mock.Anything, mock.Anything).
-		Return(&kafka.MetadataResponse{}, errors.New("metadata failed"))
+	fakeClient := &fakeKafkaAdminClient{
+		metadata: func(context.Context, *kafka.MetadataRequest) (*kafka.MetadataResponse, error) {
+			return &kafka.MetadataResponse{}, errors.New("metadata failed")
+		},
+	}
 
-	admin := &BrokerAdmin{client: mockKafkaAdminClient}
+	admin := &BrokerAdmin{client: fakeClient}
 	brokers, err := admin.GetBrokers(context.Background())
 
 	require.Error(t, err)
@@ -255,34 +253,26 @@ func TestBrokerAdmin_GetBrokersError(t *testing.T) {
 }
 
 func TestBrokerAdmin_AddPartitions(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClientWithError := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("Metadata", mock.Anything, mock.Anything).
-		Return(&kafka.MetadataResponse{
+	metadata := func(context.Context, *kafka.MetadataRequest) (*kafka.MetadataResponse, error) {
+		return &kafka.MetadataResponse{
 			Topics:  mockGetTopics(),
 			Brokers: mockGetBrokers(),
-		}, nil)
-
-	mockKafkaAdminClient.
-		On("CreatePartitions", mock.Anything, mock.Anything).
-		Return(&kafka.CreatePartitionsResponse{}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("Metadata", mock.Anything, mock.Anything).
-		Return(&kafka.MetadataResponse{
-			Topics:  mockGetTopics(),
-			Brokers: mockGetBrokers(),
-		}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("CreatePartitions", mock.Anything, mock.Anything).
-		Return(
-			&kafka.CreatePartitionsResponse{
+		}, nil
+	}
+	fakeClient := &fakeKafkaAdminClient{
+		metadata: metadata,
+		createPartitions: func(context.Context, *kafka.CreatePartitionsRequest) (*kafka.CreatePartitionsResponse, error) {
+			return &kafka.CreatePartitionsResponse{}, nil
+		},
+	}
+	fakeClientWithError := &fakeKafkaAdminClient{
+		metadata: metadata,
+		createPartitions: func(context.Context, *kafka.CreatePartitionsRequest) (*kafka.CreatePartitionsResponse, error) {
+			return &kafka.CreatePartitionsResponse{
 				Errors: map[string]error{mockTopicName: errors.New("Some error")},
-			}, nil,
-		)
+			}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -300,7 +290,7 @@ func TestBrokerAdmin_AddPartitions(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args: args{context.Background(), mockTopicName, []PartitionAssignment{
 				{ID: 0, Replicas: []int{0, 1, 2}},
 			}},
@@ -308,7 +298,7 @@ func TestBrokerAdmin_AddPartitions(t *testing.T) {
 		},
 		{
 			name:      "CatchResponseError",
-			fields:    fields{client: mockKafkaAdminClientWithError},
+			fields:    fields{client: fakeClientWithError},
 			args:      args{context.Background(), mockTopicName, []PartitionAssignment{}},
 			assertion: assert.Error,
 		}}
@@ -323,16 +313,16 @@ func TestBrokerAdmin_AddPartitions(t *testing.T) {
 }
 
 func TestBrokerAdmin_AssignPartitions(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClientWithError := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("AlterPartitionReassignments", mock.Anything, mock.Anything).
-		Return(&kafka.AlterPartitionReassignmentsResponse{}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("AlterPartitionReassignments", mock.Anything, mock.Anything).
-		Return(&kafka.AlterPartitionReassignmentsResponse{Error: errors.New("Some error")}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		alterPartitionReassignments: func(context.Context, *kafka.AlterPartitionReassignmentsRequest) (*kafka.AlterPartitionReassignmentsResponse, error) {
+			return &kafka.AlterPartitionReassignmentsResponse{}, nil
+		},
+	}
+	fakeClientWithError := &fakeKafkaAdminClient{
+		alterPartitionReassignments: func(context.Context, *kafka.AlterPartitionReassignmentsRequest) (*kafka.AlterPartitionReassignmentsResponse, error) {
+			return &kafka.AlterPartitionReassignmentsResponse{Error: errors.New("Some error")}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -350,7 +340,7 @@ func TestBrokerAdmin_AssignPartitions(t *testing.T) {
 	}{
 		{
 			name:   "Default",
-			fields: fields{client: mockKafkaAdminClient},
+			fields: fields{client: fakeClient},
 			args: args{context.Background(), mockTopicName, []PartitionAssignment{
 				{ID: 0, Replicas: []int{0, 1, 2}},
 			}},
@@ -358,7 +348,7 @@ func TestBrokerAdmin_AssignPartitions(t *testing.T) {
 		},
 		{
 			name:      "CatchResponseError",
-			fields:    fields{client: mockKafkaAdminClientWithError},
+			fields:    fields{client: fakeClientWithError},
 			args:      args{context.Background(), mockTopicName, []PartitionAssignment{}},
 			assertion: assert.Error,
 		}}
@@ -373,16 +363,16 @@ func TestBrokerAdmin_AssignPartitions(t *testing.T) {
 }
 
 func TestBrokerAdmin_RunLeaderElection(t *testing.T) {
-	mockKafkaAdminClient := mocks.NewKafkaAdminClient(t)
-	mockKafkaAdminClientWithError := mocks.NewKafkaAdminClient(t)
-
-	mockKafkaAdminClient.
-		On("ElectLeaders", mock.Anything, mock.Anything).
-		Return(&kafka.ElectLeadersResponse{}, nil)
-
-	mockKafkaAdminClientWithError.
-		On("ElectLeaders", mock.Anything, mock.Anything).
-		Return(&kafka.ElectLeadersResponse{Error: errors.New("Some error")}, nil)
+	fakeClient := &fakeKafkaAdminClient{
+		electLeaders: func(context.Context, *kafka.ElectLeadersRequest) (*kafka.ElectLeadersResponse, error) {
+			return &kafka.ElectLeadersResponse{}, nil
+		},
+	}
+	fakeClientWithError := &fakeKafkaAdminClient{
+		electLeaders: func(context.Context, *kafka.ElectLeadersRequest) (*kafka.ElectLeadersResponse, error) {
+			return &kafka.ElectLeadersResponse{Error: errors.New("Some error")}, nil
+		},
+	}
 
 	type fields struct {
 		client KafkaAdminClient
@@ -400,13 +390,13 @@ func TestBrokerAdmin_RunLeaderElection(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{client: mockKafkaAdminClient},
+			fields:    fields{client: fakeClient},
 			args:      args{context.Background(), mockTopicName, []int{0, 1, 2}},
 			assertion: assert.NoError,
 		},
 		{
 			name:      "CatchResponseError",
-			fields:    fields{client: mockKafkaAdminClientWithError},
+			fields:    fields{client: fakeClientWithError},
 			args:      args{context.Background(), mockTopicName, []int{0, 1, 2}},
 			assertion: assert.Error,
 		}}
