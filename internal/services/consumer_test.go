@@ -60,13 +60,6 @@ func (f *fakeConsumer) isClosed() bool {
 	return f.closed
 }
 
-func newTestConsumerService(t *testing.T, consumer *fakeConsumer, config canary.Config, logger *zerolog.Logger) *consumerService {
-	t.Helper()
-
-	service := NewConsumerService(consumer, config, logger)
-	return service.(*consumerService)
-}
-
 func fetchOnceThenBlock(
 	first func() (*client.Message, error),
 	fetchCalls *atomic.Int32,
@@ -101,7 +94,7 @@ func TestConsumerServiceConsumeSuccess(t *testing.T) {
 		return message, nil
 	}, &fetchCalls, done)
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{
+	service := NewConsumerService(consumer, canary.Config{
 		Topic:                  "topic-1",
 		ConsumerGroupID:        "group-1",
 		EndToEndLatencyBuckets: []float64{1, 10, 100},
@@ -135,7 +128,7 @@ func TestConsumerServiceConsumeNonDisconnectionError(t *testing.T) {
 		return nil, errors.New("fetch failed")
 	}, &fetchCalls, done)
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	service.Consume(context.Background())
 	require.Eventually(t, func() bool {
@@ -162,7 +155,7 @@ func TestConsumerServiceConsumeDisconnectionError(t *testing.T) {
 		return nil, io.EOF
 	}, &fetchCalls, done)
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	service.Consume(context.Background())
 	require.Eventually(t, func() bool {
@@ -199,7 +192,7 @@ func TestConsumerServiceConsumeCommitError(t *testing.T) {
 		return message, nil
 	}, &fetchCalls, done)
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	service.Consume(context.Background())
 	require.Eventually(t, func() bool {
@@ -234,7 +227,7 @@ func TestConsumerServiceConsumeParseError(t *testing.T) {
 		return message, nil
 	}, &fetchCalls, done)
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	service.Consume(context.Background())
 	require.Eventually(t, func() bool {
@@ -269,7 +262,7 @@ func TestConsumerServiceContextCancellationDisconnectionError(t *testing.T) {
 		return nil, io.EOF
 	}
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	service.Consume(ctx)
@@ -304,7 +297,7 @@ func TestConsumerServiceContextCancellation(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	logger := zerolog.Nop()
-	service := newTestConsumerService(t, consumer, canary.Config{}, &logger)
+	service := NewConsumerService(consumer, canary.Config{}, &logger)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	service.Consume(ctx)

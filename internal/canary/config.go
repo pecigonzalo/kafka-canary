@@ -2,6 +2,11 @@ package canary
 
 import "time"
 
+const (
+	DefaultReconcileInterval   = 5 * time.Second
+	DefaultStatusCheckInterval = 30 * time.Second
+)
+
 type Config struct {
 	Topic                  string        `mapstructure:"topic"`
 	ClientID               string        `mapstructure:"client-id"`

@@ -12,17 +12,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func setServerStatus(t *testing.T, healthyValue, readyValue int32) {
+	t.Helper()
+	previousHealthy := atomic.SwapInt32(&healthy, healthyValue)
+	previousReady := atomic.SwapInt32(&ready, readyValue)
+	t.Cleanup(func() {
+		atomic.StoreInt32(&healthy, previousHealthy)
+		atomic.StoreInt32(&ready, previousReady)
+	})
+}
+
 func TestServerHealthAndReadyHandlers(t *testing.T) {
 	logger := zerolog.Nop()
 	server, err := NewServer(&Config{}, &logger)
 	require.NoError(t, err)
 
-	previousHealthy := atomic.SwapInt32(&healthy, 1)
-	previousReady := atomic.SwapInt32(&ready, 1)
-	t.Cleanup(func() {
-		atomic.StoreInt32(&healthy, previousHealthy)
-		atomic.StoreInt32(&ready, previousReady)
-	})
+	setServerStatus(t, 1, 1)
 
 	for _, path := range []string{"/healthz", "/readyz"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -51,12 +56,7 @@ func TestServerHealthCheck(t *testing.T) {
 	server, err := NewServer(&Config{}, &logger)
 	require.NoError(t, err)
 
-	previousHealthy := atomic.SwapInt32(&healthy, 1)
-	previousReady := atomic.SwapInt32(&ready, 1)
-	t.Cleanup(func() {
-		atomic.StoreInt32(&healthy, previousHealthy)
-		atomic.StoreInt32(&ready, previousReady)
-	})
+	setServerStatus(t, 1, 1)
 
 	healthyCheck := false
 	server.SetHealthCheck(func() bool { return healthyCheck })

@@ -1,7 +1,6 @@
 package services
 
 import (
-	"context"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -24,7 +23,7 @@ func TestRequestAssignmentsUsesActualBrokerIDs(t *testing.T) {
 		{ID: 5},
 	}
 
-	assignments := service.requestAssignments(context.Background(), 0, brokers)
+	assignments := service.requestAssignments(0, brokers)
 
 	require.Len(t, assignments, 3)
 	assert.Equal(t, []client.PartitionAssignment{
@@ -43,7 +42,7 @@ func TestRequestAssignmentsRackAwareOrdering(t *testing.T) {
 		{ID: 1, Rack: "az-a"},
 	}
 
-	assignments := service.requestAssignments(context.Background(), 0, brokers)
+	assignments := service.requestAssignments(0, brokers)
 
 	require.Len(t, assignments, 4)
 	assert.Equal(t, []int{0, 2, 1}, assignments[0].Replicas)
@@ -60,7 +59,7 @@ func TestRequestAssignmentsPartialRackUsesBrokerIDs(t *testing.T) {
 		{ID: 2, Rack: "az-c"},
 	}
 
-	assignments := service.requestAssignments(context.Background(), 0, brokers)
+	assignments := service.requestAssignments(0, brokers)
 
 	require.Len(t, assignments, 3)
 	assert.Equal(t, []int{1, 2, 3}, assignments[0].Replicas)
@@ -71,5 +70,5 @@ func TestRequestAssignmentsPartialRackUsesBrokerIDs(t *testing.T) {
 func TestRequestAssignmentsNoBrokers(t *testing.T) {
 	service := newAssignmentService()
 
-	assert.Empty(t, service.requestAssignments(context.Background(), 0, nil))
+	assert.Empty(t, service.requestAssignments(0, nil))
 }

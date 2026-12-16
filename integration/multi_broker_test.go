@@ -16,33 +16,59 @@ import (
 
 func TestIntegrationMultiBrokerTopicLifecycle(t *testing.T) {
 	cluster := startKafkaCluster(t, 3)
-	useFreshMetrics(t)
-	topic := uniqueTopic()
-	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-
 	logger := zerolog.Nop()
-	topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
-	_, err = topicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	waitForTopic(t, admin, topic)
-	waitForTopicPartitions(t, cluster, topic, 3)
 
-	freshAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-	topicInfo, err := freshAdmin.GetTopic(context.Background(), topic)
-	require.NoError(t, err)
-	require.Len(t, topicInfo.Partitions, 3)
-	for _, partition := range topicInfo.Partitions {
-		assert.ElementsMatch(t, []int{0, 1, 2}, partition.Replicas)
-	}
+	t.Run("creates topic across brokers", func(t *testing.T) {
+		useFreshMetrics(t)
+		admin := newAdmin(t, cluster)
+		topic := uniqueTopic()
+		topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
+		_, err := topicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		waitForTopicPartitions(t, cluster, topic, 3)
 
-	useFreshMetrics(t)
-	freshTopicService := services.NewTopicService(freshAdmin, canary.Config{Topic: topic}, &logger)
-	result, err := freshTopicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, []int{0, 1, 2}, result.Assignments)
-	assert.Len(t, result.Leaders, 3)
+		freshAdmin := newAdmin(t, cluster)
+		topicInfo, err := freshAdmin.GetTopic(context.Background(), topic)
+		require.NoError(t, err)
+		require.Len(t, topicInfo.Partitions, 3)
+		for _, partition := range topicInfo.Partitions {
+			assert.ElementsMatch(t, []int{0, 1, 2}, partition.Replicas)
+		}
+
+		useFreshMetrics(t)
+		freshTopicService := services.NewTopicService(freshAdmin, canary.Config{Topic: topic}, &logger)
+		result, err := freshTopicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []int{0, 1, 2}, result.Assignments)
+		assert.Len(t, result.Leaders, 3)
+	})
+
+	t.Run("reconciles partitions", func(t *testing.T) {
+		useFreshMetrics(t)
+		admin := newAdmin(t, cluster)
+		topic := uniqueTopic()
+		createTopic(t, cluster, admin, topic, []client.PartitionAssignment{{ID: 0, Replicas: []int{0, 1, 2}}}, nil)
+
+		topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
+		result, err := topicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		assert.True(t, result.RefreshProducerMetadata)
+
+		waitForTopicPartitions(t, cluster, topic, 3)
+
+		freshAdmin := newAdmin(t, cluster)
+		useFreshMetrics(t)
+		freshTopicService := services.NewTopicService(freshAdmin, canary.Config{Topic: topic}, &logger)
+		result, err = freshTopicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		assert.False(t, result.RefreshProducerMetadata)
+		assert.Equal(t, []int{0, 1, 2}, result.Assignments)
+		assert.Len(t, result.Leaders, 3)
+
+		configs := describeTopicConfig(t, cluster, topic)
+		assert.Equal(t, "delete", configs["cleanup.policy"])
+		assert.Equal(t, "2", configs["min.insync.replicas"])
+	})
 }
 
 func TestIntegrationSecureKafkaConnections(t *testing.T) {

@@ -140,8 +140,8 @@ func setupFlags() *pflag.FlagSet {
 		[]string{"100", "500", "1000", "2000", "8000", "10000", "12000", "15000"},
 		"e2e latency buckets",
 	)
-	fs.Duration("canary.reconcile-interval", 5*time.Second, "Reconcile interval")
-	fs.Duration("canary.status-check-interval", 30*time.Second, "Health window for reconcile progress")
+	fs.Duration("canary.reconcile-interval", canary.DefaultReconcileInterval, "Reconcile interval")
+	fs.Duration("canary.status-check-interval", canary.DefaultStatusCheckInterval, "Health window for reconcile progress")
 
 	return fs
 }

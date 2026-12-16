@@ -163,9 +163,7 @@ func (s topicService) Close() {
 }
 
 func (s *topicService) reconcileConfiguration(ctx context.Context, brokers []client.BrokerInfo) error {
-	brokersNumber := len(brokers)
-	replicationFactor := min(brokersNumber, 3)
-	minISR := max(1, replicationFactor-1)
+	_, minISR := replicationSettings(len(brokers))
 	configs := map[string]string{
 		"cleanup.policy":      cleanupPolicy,
 		"min.insync.replicas": strconv.Itoa(minISR),
@@ -183,7 +181,7 @@ func (s *topicService) reconcileConfiguration(ctx context.Context, brokers []cli
 func (s *topicService) reconcilePartitions(ctx context.Context, currentPartitions []client.PartitionAssignment, brokers []client.BrokerInfo) error {
 	brokersNumber := len(brokers)
 	currentPartitionCount := len(currentPartitions)
-	assignments := s.requestAssignments(ctx, currentPartitionCount, brokers)
+	assignments := s.requestAssignments(currentPartitionCount, brokers)
 
 	// If we have less partitions than brokers scale up, else assign
 	if currentPartitionCount < brokersNumber {
@@ -265,11 +263,9 @@ func (s *topicService) getTopic(ctx context.Context) (*client.TopicInfo, error) 
 }
 
 func (s *topicService) createTopic(ctx context.Context, brokers []client.BrokerInfo) error {
-	brokersNumber := len(brokers)
-	replicationFactor := min(brokersNumber, 3)
-	minISR := max(1, replicationFactor-1)
+	_, minISR := replicationSettings(len(brokers))
 
-	assignments := s.requestAssignments(ctx, 0, brokers)
+	assignments := s.requestAssignments(0, brokers)
 	configs := map[string]string{
 		"cleanup.policy":      cleanupPolicy,
 		"min.insync.replicas": strconv.Itoa(minISR),
@@ -285,7 +281,7 @@ func (s *topicService) createTopic(ctx context.Context, brokers []client.BrokerI
 	return nil
 }
 
-func (s *topicService) requestAssignments(ctx context.Context, currentPartitions int, brokers []client.BrokerInfo) []client.PartitionAssignment {
+func (s *topicService) requestAssignments(currentPartitions int, brokers []client.BrokerInfo) []client.PartitionAssignment {
 	brokersNumber := len(brokers)
 	if brokersNumber == 0 {
 		s.logger.Warn().Msg("No brokers available for partition assignment")
@@ -293,8 +289,7 @@ func (s *topicService) requestAssignments(ctx context.Context, currentPartitions
 	}
 
 	partitions := max(currentPartitions, brokersNumber)
-	replicationFactor := min(brokersNumber, 3)
-	minISR := max(1, replicationFactor-1)
+	replicationFactor, minISR := replicationSettings(brokersNumber)
 
 	orderedBrokers := append([]client.BrokerInfo(nil), brokers...)
 	sort.Slice(orderedBrokers, func(i, j int) bool {
@@ -334,6 +329,12 @@ func (s *topicService) requestAssignments(ctx context.Context, currentPartitions
 		Msg("Requested partition assignment")
 
 	return assignments
+}
+
+func replicationSettings(brokerCount int) (replicationFactor, minISR int) {
+	replicationFactor = min(brokerCount, 3)
+	minISR = max(1, replicationFactor-1)
+	return replicationFactor, minISR
 }
 
 func orderBrokersByRack(brokers []client.BrokerInfo) []client.BrokerInfo {

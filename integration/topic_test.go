@@ -15,84 +15,44 @@ import (
 
 func TestIntegrationTopicLifecycle(t *testing.T) {
 	cluster := startKafka(t)
-	useFreshMetrics(t)
-	topic := uniqueTopic()
-	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
 	logger := zerolog.Nop()
-	topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
 
-	_, err = topicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	waitForTopic(t, admin, topic)
+	t.Run("creates missing topic and reconciles config", func(t *testing.T) {
+		useFreshMetrics(t)
+		admin := newAdmin(t, cluster)
+		topic := uniqueTopic()
+		topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
 
-	result, err := topicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, []int{0}, result.Assignments)
+		_, err := topicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		waitForTopicPartitions(t, cluster, topic, 1)
 
-	configs := describeTopicConfig(t, cluster, topic)
-	assert.Equal(t, "delete", configs["cleanup.policy"])
-	assert.Equal(t, "1", configs["min.insync.replicas"])
-}
+		result, err := topicService.Reconcile(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []int{0}, result.Assignments)
 
-func TestIntegrationTopicConfigReconciliation(t *testing.T) {
-	cluster := startKafka(t)
-	useFreshMetrics(t)
-	topic := uniqueTopic()
-	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-	require.NoError(t, admin.CreateTopic(
-		context.Background(),
-		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0}}},
-		map[string]string{"cleanup.policy": "compact"},
-	))
-	waitForTopic(t, admin, topic)
-	require.Equal(t, "compact", describeTopicConfig(t, cluster, topic)["cleanup.policy"])
+		configs := describeTopicConfig(t, cluster, topic)
+		assert.Equal(t, "delete", configs["cleanup.policy"])
+		assert.Equal(t, "1", configs["min.insync.replicas"])
+	})
 
-	logger := zerolog.Nop()
-	topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
-	_, err = topicService.Reconcile(context.Background())
-	require.NoError(t, err)
+	t.Run("reconciles existing topic config", func(t *testing.T) {
+		useFreshMetrics(t)
+		admin := newAdmin(t, cluster)
+		topic := uniqueTopic()
+		createTopic(
+			t, cluster, admin, topic,
+			[]client.PartitionAssignment{{ID: 0, Replicas: []int{0}}},
+			map[string]string{"cleanup.policy": "compact"},
+		)
+		require.Equal(t, "compact", describeTopicConfig(t, cluster, topic)["cleanup.policy"])
 
-	configs := describeTopicConfig(t, cluster, topic)
-	assert.Equal(t, "delete", configs["cleanup.policy"])
-	assert.Equal(t, "1", configs["min.insync.replicas"])
-}
+		topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
+		_, err := topicService.Reconcile(context.Background())
+		require.NoError(t, err)
 
-func TestIntegrationTopicPartitionReconciliation(t *testing.T) {
-	cluster := startKafkaCluster(t, 3)
-	useFreshMetrics(t)
-	topic := uniqueTopic()
-	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-	require.NoError(t, admin.CreateTopic(
-		context.Background(),
-		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0, 1, 2}}},
-		nil,
-	))
-	waitForTopic(t, admin, topic)
-
-	logger := zerolog.Nop()
-	topicService := services.NewTopicService(admin, canary.Config{Topic: topic}, &logger)
-	result, err := topicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	assert.True(t, result.RefreshProducerMetadata)
-
-	waitForTopicPartitions(t, cluster, topic, 3)
-
-	freshAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-	useFreshMetrics(t)
-	freshTopicService := services.NewTopicService(freshAdmin, canary.Config{Topic: topic}, &logger)
-	result, err = freshTopicService.Reconcile(context.Background())
-	require.NoError(t, err)
-	assert.False(t, result.RefreshProducerMetadata)
-	assert.Equal(t, []int{0, 1, 2}, result.Assignments)
-	assert.Len(t, result.Leaders, 3)
-
-	configs := describeTopicConfig(t, cluster, topic)
-	assert.Equal(t, "delete", configs["cleanup.policy"])
-	assert.Equal(t, "2", configs["min.insync.replicas"])
+		configs := describeTopicConfig(t, cluster, topic)
+		assert.Equal(t, "delete", configs["cleanup.policy"])
+		assert.Equal(t, "1", configs["min.insync.replicas"])
+	})
 }

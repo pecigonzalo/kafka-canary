@@ -32,8 +32,6 @@ type CanaryManager struct {
 	logger               *zerolog.Logger
 }
 
-const defaultStatusCheckInterval = 30 * time.Second
-
 // NewCanaryManager returns an instance of the canary manager worker.
 func NewCanaryManager(canaryConfig canary.Config,
 	topicService services.TopicService,
@@ -95,7 +93,7 @@ func (cm *CanaryManager) Healthy() bool {
 
 	interval := cm.canaryConfig.StatusCheckInterval
 	if interval <= 0 {
-		interval = defaultStatusCheckInterval
+		interval = canary.DefaultStatusCheckInterval
 	}
 
 	return time.Since(time.Unix(0, last)) <= interval

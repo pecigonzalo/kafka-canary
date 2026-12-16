@@ -143,18 +143,9 @@ func uniqueTopic() string {
 	return fmt.Sprintf("kafka-canary-test-%d", time.Now().UnixNano())
 }
 
-func waitForTopic(t *testing.T, admin client.Admin, topic string) {
-	t.Helper()
-	require.Eventually(t, func() bool {
-		_, err := admin.GetTopic(context.Background(), topic)
-		return err == nil
-	}, 10*time.Second, 100*time.Millisecond)
-}
-
 func waitForTopicPartitions(t *testing.T, cluster *kafkaCluster, topic string, want int) {
 	t.Helper()
 	for _, address := range cluster.brokers {
-		address := address
 		require.Eventually(t, func() bool {
 			conn, err := kafka.Dial("tcp", address)
 			if err != nil {
@@ -165,6 +156,26 @@ func waitForTopicPartitions(t *testing.T, cluster *kafkaCluster, topic string, w
 			return err == nil && len(partitions) == want
 		}, 10*time.Second, 100*time.Millisecond)
 	}
+}
+
+func newAdmin(t *testing.T, cluster *kafkaCluster) *client.BrokerAdmin {
+	t.Helper()
+	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
+	require.NoError(t, err)
+	return admin
+}
+
+func createTopic(
+	t *testing.T,
+	cluster *kafkaCluster,
+	admin client.Admin,
+	topic string,
+	assignments []client.PartitionAssignment,
+	configs map[string]string,
+) {
+	t.Helper()
+	require.NoError(t, admin.CreateTopic(context.Background(), topic, assignments, configs))
+	waitForTopicPartitions(t, cluster, topic, len(assignments))
 }
 
 func describeTopicConfig(t *testing.T, cluster *kafkaCluster, topic string) map[string]string {
@@ -267,6 +278,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 		networkName: networkName,
 		pool:        pool,
 	}
+	minISR := max(1, brokerCount-1)
 	containers := make([]*dockertest.Resource, 0, brokerCount)
 	t.Cleanup(func() {
 		for _, container := range containers {
@@ -283,7 +295,6 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 		hostPort := freeTCPPort(t)
 		port := strconv.Itoa(hostPort)
 		cluster.brokers[i] = "127.0.0.1:" + port
-		minISR := max(1, brokerCount-1)
 		container, err := pool.RunWithOptions(&dockertest.RunOptions{
 			Hostname:     fmt.Sprintf("kafka-%d", i),
 			NetworkID:    network.Network.ID,
@@ -316,7 +327,6 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 	cluster.containers = containers
 
 	for _, address := range cluster.brokers {
-		address := address
 		require.NoError(t, pool.Retry(func() error {
 			conn, err := kafka.Dial("tcp", address)
 			if err != nil {

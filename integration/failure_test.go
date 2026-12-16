@@ -19,15 +19,8 @@ func TestIntegrationBrokerFailureRecovery(t *testing.T) {
 	cluster := startKafka(t)
 	useFreshMetrics(t)
 	topic := uniqueTopic()
-	admin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-	require.NoError(t, err)
-	require.NoError(t, admin.CreateTopic(
-		context.Background(),
-		topic,
-		[]client.PartitionAssignment{{ID: 0, Replicas: []int{0}}},
-		nil,
-	))
-	waitForTopic(t, admin, topic)
+	admin := newAdmin(t, cluster)
+	createTopic(t, cluster, admin, topic, []client.PartitionAssignment{{ID: 0, Replicas: []int{0}}}, nil)
 
 	config := canary.Config{
 		Topic:                  topic,

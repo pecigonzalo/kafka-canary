@@ -80,11 +80,11 @@ func (s *Server) ListenAndServe() (*http.Server, *int32, *int32) {
 
 // SetReady sets the Kubernetes readiness state.
 func (s *Server) SetReady(isReady bool) {
+	value := int32(0)
 	if isReady {
-		atomic.StoreInt32(&ready, 1)
-		return
+		value = 1
 	}
-	atomic.StoreInt32(&ready, 0)
+	atomic.StoreInt32(&ready, value)
 }
 
 // SetHealthCheck sets an optional callback that must return true for healthz to pass.

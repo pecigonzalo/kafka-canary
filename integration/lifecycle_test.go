@@ -48,9 +48,9 @@ func waitForLifecycleReady(t *testing.T, baseURL string) {
 	}, 30*time.Second, 250*time.Millisecond)
 }
 
-func commonCanaryArgs(brokers, port, topic string) []string {
+func canaryArgs(host, port, brokers, topic string) []string {
 	return []string{
-		"--host", "127.0.0.1",
+		"--host", host,
 		"--port", port,
 		"--brokers", brokers,
 		"--canary.topic", topic,
@@ -77,7 +77,7 @@ func TestIntegrationBinaryLifecycle(t *testing.T) {
 	require.NoError(t, err, "build failed: %s", output)
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(binPath, commonCanaryArgs(cluster.brokers[0], fmt.Sprint(httpPort), topic)...)
+	cmd := exec.Command(binPath, canaryArgs("127.0.0.1", fmt.Sprint(httpPort), cluster.brokers[0], topic)...)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	require.NoError(t, cmd.Start())
@@ -121,21 +121,12 @@ func TestIntegrationContainerLifecycle(t *testing.T) {
 		_ = exec.Command("docker", "rmi", imageTag).Run()
 	})
 
-	args := []string{
+	args := append([]string{
 		"run", "-d", "--name", containerName,
 		"--network", cluster.networkName,
 		"-p", fmt.Sprintf("127.0.0.1:%d:9898", httpPort),
 		imageTag,
-		"--host", "0.0.0.0",
-		"--port", "9898",
-		"--brokers", "kafka-0:19092",
-		"--canary.topic", topic,
-		"--canary.client-id", "lifecycle-it",
-		"--canary.consumer-group-id", "lifecycle-it-group",
-		"--canary.reconcile-interval", "200ms",
-		"--level", "info",
-		"--shutdown-timeout", "5s",
-	}
+	}, canaryArgs("0.0.0.0", "9898", "kafka-0:19092", topic)...)
 	run := exec.Command("docker", args...)
 	runOutput, err := run.CombinedOutput()
 	require.NoError(t, err, "docker run failed: %s", runOutput)
