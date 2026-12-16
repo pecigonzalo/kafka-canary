@@ -109,7 +109,7 @@ func TestProducerServiceSendSuccess(t *testing.T) {
 	assert.Equal(t, len(partitions), testutil.CollectAndCount(recordsProducedLatency))
 	for _, partition := range partitions {
 		label := strconv.Itoa(partition)
-		assert.Equal(t, float64(1), testutil.ToFloat64(recordsProduced.WithLabelValues(label)))
+		assert.InDelta(t, 1.0, testutil.ToFloat64(recordsProduced.WithLabelValues(label)), 0)
 	}
 
 	service.Close()
@@ -134,9 +134,9 @@ func TestProducerServiceSendFailure(t *testing.T) {
 		return len(producer.snapshot()) == 2
 	}, time.Second, time.Millisecond)
 
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsProduced.WithLabelValues("0")))
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsProduced.WithLabelValues("1")))
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsProduced.WithLabelValues("0")), 0)
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsProduced.WithLabelValues("1")), 0)
 	assert.Equal(t, 1, testutil.CollectAndCount(recordsProducedFailed))
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsProducedFailed.WithLabelValues("1")))
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsProducedFailed.WithLabelValues("1")), 0)
 	assert.Equal(t, 1, testutil.CollectAndCount(recordsProducedLatency))
 }

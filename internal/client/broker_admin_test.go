@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 )
 
 func TestNewBrokerAdmin(t *testing.T) {

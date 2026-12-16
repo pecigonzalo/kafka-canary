@@ -144,7 +144,7 @@ func (s *Server) readyzHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusServiceUnavailable)
 }
 
-func (s *Server) JSONResponse(w http.ResponseWriter, r *http.Request, result interface{}) {
+func (s *Server) JSONResponse(w http.ResponseWriter, r *http.Request, result any) {
 	body, err := json.Marshal(result)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -161,7 +161,7 @@ func (s *Server) JSONResponse(w http.ResponseWriter, r *http.Request, result int
 	}
 }
 
-func (s *Server) JSONResponseCode(w http.ResponseWriter, r *http.Request, result interface{}, responseCode int) {
+func (s *Server) JSONResponseCode(w http.ResponseWriter, r *http.Request, result any, responseCode int) {
 	body, err := json.Marshal(result)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)

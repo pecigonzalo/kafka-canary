@@ -1,0 +1,42 @@
+version: "2"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/pecigonzalo/kafka-canary
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - errorlint
+    - nilnil
+    - exhaustive
+    - containedctx
+    - testifylint
+    - unparam
+    - modernize
+    - unconvert
+    - depguard
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: true
+    depguard:
+      rules:
+        no-stdlib-log:
+          deny:
+            - pkg: "^log$"
+              desc: "Use the injected zerolog logger instead of stdlib log"
+  exclusions:
+    rules:
+      - linters:
+          - containedctx
+        path: _test\.go

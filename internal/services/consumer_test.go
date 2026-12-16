@@ -106,7 +106,7 @@ func TestConsumerServiceConsumeSuccess(t *testing.T) {
 	}, time.Second, time.Millisecond)
 
 	assert.Equal(t, 1, consumer.commitCount())
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsConsumed.WithLabelValues("3")))
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsConsumed.WithLabelValues("3")), 0)
 	assert.Equal(t, 1, testutil.CollectAndCount(recordsEndToEndLatency))
 	assert.Equal(t, 0, testutil.CollectAndCount(recordsConsumerFailed))
 
@@ -135,7 +135,7 @@ func TestConsumerServiceConsumeNonDisconnectionError(t *testing.T) {
 		return fetchCalls.Load() >= 2
 	}, time.Second, time.Millisecond)
 
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsConsumerFailed))
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsConsumerFailed), 0)
 	assert.Equal(t, 0, testutil.CollectAndCount(recordsConsumed))
 
 	service.Close()
@@ -235,8 +235,8 @@ func TestConsumerServiceConsumeParseError(t *testing.T) {
 	}, time.Second, time.Millisecond)
 
 	assert.Equal(t, 1, consumer.commitCount())
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsConsumed.WithLabelValues("4")))
-	assert.Equal(t, float64(1), testutil.ToFloat64(recordsConsumerFailed))
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsConsumed.WithLabelValues("4")), 0)
+	assert.InDelta(t, 1.0, testutil.ToFloat64(recordsConsumerFailed), 0)
 	assert.Equal(t, 0, testutil.CollectAndCount(recordsEndToEndLatency))
 
 	service.Close()

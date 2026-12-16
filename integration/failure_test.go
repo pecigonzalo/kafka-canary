@@ -41,8 +41,7 @@ func TestIntegrationBrokerFailureRecovery(t *testing.T) {
 	consumerService := services.NewConsumerService(consumer, config, &logger)
 	manager := workers.NewCanaryManager(config, topicService, producerService, consumerService, &logger)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	require.NoError(t, manager.Start(ctx))
 	t.Cleanup(manager.Stop)
 	assert.True(t, manager.Healthy())

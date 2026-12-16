@@ -6,14 +6,15 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/pecigonzalo/kafka-canary/internal/canary"
-	"github.com/pecigonzalo/kafka-canary/internal/client"
-	"github.com/pecigonzalo/kafka-canary/internal/services"
-	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/mock"
+
+	"github.com/pecigonzalo/kafka-canary/internal/canary"
+	"github.com/pecigonzalo/kafka-canary/internal/client"
+	"github.com/pecigonzalo/kafka-canary/internal/services"
+	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
 )
 
 func TestServices(t *testing.T) {

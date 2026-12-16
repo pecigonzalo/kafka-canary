@@ -5,9 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/pecigonzalo/kafka-canary/internal/canary"
-	"github.com/pecigonzalo/kafka-canary/internal/client"
-	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -15,6 +12,10 @@ import (
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+
+	"github.com/pecigonzalo/kafka-canary/internal/canary"
+	"github.com/pecigonzalo/kafka-canary/internal/client"
+	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
 )
 
 // Test_topicServiceMetrics tests the service expected metrics
@@ -302,9 +303,10 @@ func Test_topicServiceMetrics(t *testing.T) {
 						count, "Unexpected number of metric vectors",
 					)
 
-					assert.Equal(t,
+					assert.InDelta(t,
 						float64(m.value),
 						testutil.ToFloat64(m.metric),
+						0,
 					)
 
 					// Reset metrics after each loop

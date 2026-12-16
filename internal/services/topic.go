@@ -312,9 +312,9 @@ func (s *topicService) requestAssignments(currentPartitions int, brokers []clien
 	}
 
 	assignments := make([]client.PartitionAssignment, 0, partitions)
-	for p := 0; p < partitions; p++ {
+	for p := range partitions {
 		replicas := make([]int, 0, replicationFactor)
-		for r := 0; r < replicationFactor; r++ {
+		for r := range replicationFactor {
 			replicas = append(replicas, orderedBrokers[(p+r)%brokersNumber].ID)
 		}
 		assignments = append(assignments, client.PartitionAssignment{
@@ -359,18 +359,4 @@ func orderBrokersByRack(brokers []client.BrokerInfo) []client.BrokerInfo {
 		}
 	}
 	return ordered
-}
-
-func max(x, y int) int {
-	if x < y {
-		return y
-	}
-	return x
-}
-
-func min(x, y int) int {
-	if x > y {
-		return y
-	}
-	return x
 }

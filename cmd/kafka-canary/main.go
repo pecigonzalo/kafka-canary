@@ -38,17 +38,17 @@ func main() {
 	versionFlag := fs.BoolP("version", "v", false, "get version number")
 
 	if err := parseConfigFile(); err != nil {
-		exitError(err, 2, "Load config failed")
+		exitError(err, "Load config failed")
 	}
 	parseEnvVariables()
 	parseFlags(fs, versionFlag)
 
 	config, err := unmarshalConfig()
 	if err != nil {
-		exitError(err, 2, "Config unmarshal failed")
+		exitError(err, "Config unmarshal failed")
 	}
 	if err := config.Validate(); err != nil {
-		exitError(err, 2, "Invalid config")
+		exitError(err, "Invalid config")
 	}
 
 	logger := setupLogger(config)
@@ -152,8 +152,7 @@ func parseConfigFile() error {
 	viper.AddConfigPath("/etc/kafka-canary")
 	viper.AddConfigPath(".")
 	if err := viper.ReadInConfig(); err != nil {
-		var notFound viper.ConfigFileNotFoundError
-		if !errors.As(err, &notFound) {
+		if _, ok := errors.AsType[viper.ConfigFileNotFoundError](err); !ok {
 			return err
 		}
 	}
@@ -169,7 +168,7 @@ func parseEnvVariables() {
 func parseFlags(fs *pflag.FlagSet, versionFlag *bool) {
 	err := fs.Parse(os.Args[1:])
 	switch {
-	case err == pflag.ErrHelp:
+	case errors.Is(err, pflag.ErrHelp):
 		os.Exit(0)
 	case err != nil:
 		fmt.Fprintf(os.Stderr, "Error: %s\n\n", err.Error())
@@ -181,26 +180,26 @@ func parseFlags(fs *pflag.FlagSet, versionFlag *bool) {
 	}
 
 	if err = viper.BindPFlags(fs); err != nil {
-		exitError(err, 2, "Failed to bind flags to viper")
+		exitError(err, "Failed to bind flags to viper")
 	}
 	// Bind flags with different names
 	// NOTE: There must be a cleaner way of doing this
 	// using RegisterAlias does not fully work for nested fields
 	if err = viper.BindPFlag("api.port", fs.Lookup("port")); err != nil {
-		exitError(err, 2, "Failed to bind flags to viper")
+		exitError(err, "Failed to bind flags to viper")
 	}
 	if err = viper.BindPFlag("api.host", fs.Lookup("host")); err != nil {
-		exitError(err, 2, "Failed to bind flags to viper")
+		exitError(err, "Failed to bind flags to viper")
 	}
 	if err = viper.BindPFlag("kafka.broker-addrs", fs.Lookup("brokers")); err != nil {
-		exitError(err, 2, "Failed to bind flags to viper")
+		exitError(err, "Failed to bind flags to viper")
 	}
 }
 
 func setupLogger(config Config) zerolog.Logger {
 	level, err := zerolog.ParseLevel(config.Level)
 	if err != nil {
-		exitError(err, 2, "Error")
+		exitError(err, "Error")
 	}
 	zerolog.SetGlobalLevel(level)
 
@@ -255,7 +254,7 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func exitError(err error, code int, msg string) {
+func exitError(err error, msg string) {
 	fmt.Fprintf(os.Stderr, "%s: %s\n\n", msg, err.Error())
-	os.Exit(code)
+	os.Exit(2)
 }

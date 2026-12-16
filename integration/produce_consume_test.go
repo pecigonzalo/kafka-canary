@@ -1,7 +1,6 @@
 package integration_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -40,8 +39,7 @@ func TestIntegrationProduceConsumeMetrics(t *testing.T) {
 		producerService.Close()
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	consumerService.Consume(ctx)
 
 	producerLabels := map[string]string{"partition": "0", "clientid": config.ClientID}

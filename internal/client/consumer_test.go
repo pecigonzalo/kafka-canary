@@ -5,10 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+
+	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 )
 
 func TestNewConsumerClient(t *testing.T) {

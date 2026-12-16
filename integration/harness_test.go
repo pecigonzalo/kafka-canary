@@ -269,7 +269,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 		internalPort   = 19092
 	)
 	voters := make([]string, brokerCount)
-	for i := 0; i < brokerCount; i++ {
+	for i := range brokerCount {
 		voters[i] = fmt.Sprintf("%d@kafka-%d:%d", i, i, controllerPort)
 	}
 
@@ -291,7 +291,7 @@ func startKafkaCluster(t *testing.T, brokerCount int) *kafkaCluster {
 		}
 	})
 
-	for i := 0; i < brokerCount; i++ {
+	for i := range brokerCount {
 		hostPort := freeTCPPort(t)
 		port := strconv.Itoa(hostPort)
 		cluster.brokers[i] = "127.0.0.1:" + port
