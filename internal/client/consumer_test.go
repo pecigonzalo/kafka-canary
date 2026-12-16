@@ -7,9 +7,6 @@ import (
 
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
-
-	"github.com/pecigonzalo/kafka-canary/internal/client/mocks"
 )
 
 func TestNewConsumerClient(t *testing.T) {
@@ -58,16 +55,16 @@ func TestNewConsumerClient(t *testing.T) {
 func TestConsumerClient_Fetch(t *testing.T) {
 	kafkaMessage := mockGetKafkaMessage()
 
-	mockReaderClient := mocks.NewKafkaReaderClient(t)
-	mockReaderClientWithError := mocks.NewKafkaReaderClient(t)
-
-	mockReaderClient.
-		On("FetchMessage", mock.Anything).
-		Return(*kafkaMessage, nil)
-
-	mockReaderClientWithError.
-		On("FetchMessage", mock.Anything).
-		Return(kafka.Message{}, errors.New("Some error"))
+	fakeFetchClient := &fakeKafkaReaderClient{
+		fetchMessage: func(context.Context) (kafka.Message, error) {
+			return *kafkaMessage, nil
+		},
+	}
+	fakeFetchErrorClient := &fakeKafkaReaderClient{
+		fetchMessage: func(context.Context) (kafka.Message, error) {
+			return kafka.Message{}, errors.New("Some error")
+		},
+	}
 
 	type fields struct {
 		reader KafkaReaderClient
@@ -84,14 +81,14 @@ func TestConsumerClient_Fetch(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{mockReaderClient},
+			fields:    fields{fakeFetchClient},
 			args:      args{context.Background()},
 			want:      mockGetMessage(),
 			assertion: assert.NoError,
 		},
 		{
 			name:      "Error",
-			fields:    fields{mockReaderClientWithError},
+			fields:    fields{fakeFetchErrorClient},
 			args:      args{context.Background()},
 			want:      nil,
 			assertion: assert.Error,
@@ -114,16 +111,16 @@ func TestConsumerClient_Commit(t *testing.T) {
 		message,
 	}
 
-	mockReaderClient := mocks.NewKafkaReaderClient(t)
-	mockReaderClientWithError := mocks.NewKafkaReaderClient(t)
-
-	mockReaderClient.
-		On("CommitMessages", mock.Anything, mock.Anything).
-		Return(nil)
-
-	mockReaderClientWithError.
-		On("CommitMessages", mock.Anything, mock.Anything).
-		Return(errors.New("Some error"))
+	fakeCommitClient := &fakeKafkaReaderClient{
+		commitMessages: func(context.Context, ...kafka.Message) error {
+			return nil
+		},
+	}
+	fakeCommitErrorClient := &fakeKafkaReaderClient{
+		commitMessages: func(context.Context, ...kafka.Message) error {
+			return errors.New("Some error")
+		},
+	}
 
 	type fields struct {
 		reader KafkaReaderClient
@@ -140,13 +137,13 @@ func TestConsumerClient_Commit(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{mockReaderClient},
+			fields:    fields{fakeCommitClient},
 			args:      args{context.Background(), messages},
 			assertion: assert.NoError,
 		},
 		{
 			name:      "Error",
-			fields:    fields{mockReaderClientWithError},
+			fields:    fields{fakeCommitErrorClient},
 			args:      args{context.Background(), messages},
 			assertion: assert.Error,
 		}}
@@ -161,16 +158,16 @@ func TestConsumerClient_Commit(t *testing.T) {
 }
 
 func TestConsumerClient_Close(t *testing.T) {
-	mockReaderClient := mocks.NewKafkaReaderClient(t)
-	mockReaderClientWithError := mocks.NewKafkaReaderClient(t)
-
-	mockReaderClient.
-		On("Close").
-		Return(nil)
-
-	mockReaderClientWithError.
-		On("Close").
-		Return(errors.New("Some error"))
+	fakeCloseClient := &fakeKafkaReaderClient{
+		close: func() error {
+			return nil
+		},
+	}
+	fakeCloseErrorClient := &fakeKafkaReaderClient{
+		close: func() error {
+			return errors.New("Some error")
+		},
+	}
 
 	type fields struct {
 		reader KafkaReaderClient
@@ -182,12 +179,12 @@ func TestConsumerClient_Close(t *testing.T) {
 	}{
 		{
 			name:      "Default",
-			fields:    fields{mockReaderClient},
+			fields:    fields{fakeCloseClient},
 			assertion: assert.NoError,
 		},
 		{
 			name:      "Error",
-			fields:    fields{mockReaderClientWithError},
+			fields:    fields{fakeCloseErrorClient},
 			assertion: assert.Error,
 		},
 	}

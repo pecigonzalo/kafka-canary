@@ -173,7 +173,6 @@ make build
 make test             # unit tests with -short and -race
 make test-integration # Kafka integration tests, requires Docker
 make lint
-make generate
 ```
 
 `make test` runs the fast unit suite. Slow Kafka integration tests live in `integration/` and skip when `testing.Short()` is true. Run them with `make test-integration`; they require Docker for the Kafka containers.

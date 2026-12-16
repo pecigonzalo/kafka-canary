@@ -26,7 +26,6 @@
                 gomodifytags
                 iferr
                 impl
-                go-mockery
               ];
           };
       });

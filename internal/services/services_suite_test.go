@@ -9,12 +9,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
 	"github.com/segmentio/kafka-go"
-	"github.com/stretchr/testify/mock"
 
 	"github.com/pecigonzalo/kafka-canary/internal/canary"
 	"github.com/pecigonzalo/kafka-canary/internal/client"
+	"github.com/pecigonzalo/kafka-canary/internal/client/clienttest"
 	"github.com/pecigonzalo/kafka-canary/internal/services"
-	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
 )
 
 func TestServices(t *testing.T) {
@@ -23,11 +22,11 @@ func TestServices(t *testing.T) {
 }
 
 var _ = Describe("Internal/Services", func() {
-	var admin *mocks.Admin
+	var admin *clienttest.Admin
 	var topicService services.TopicService
 
 	BeforeEach(func() {
-		admin = mocks.NewAdmin(GinkgoT())
+		admin = &clienttest.Admin{}
 		topicService = services.NewTopicService(
 			admin, canary.Config{}, &zerolog.Logger{},
 		)
@@ -39,46 +38,48 @@ var _ = Describe("Internal/Services", func() {
 
 	Context("When topic does not exist", func() {
 		BeforeEach(func() {
-			admin.On("GetBrokers", mock.Anything).
-				Return([]client.BrokerInfo{
+			admin.GetBrokersFunc = func(context.Context) ([]client.BrokerInfo, error) {
+				return []client.BrokerInfo{
 					{ID: 1, Rack: "rack1"},
 					{ID: 2, Rack: "rack2"},
 					{ID: 3, Rack: "rack3"},
-				}, nil).
-				Maybe()
-
-			admin.On("GetTopic", mock.Anything, mock.Anything).
-				Return(client.TopicInfo{}, kafka.UnknownTopicOrPartition).
-				Maybe()
+				}, nil
+			}
+			admin.GetTopicFunc = func(context.Context, string) (client.TopicInfo, error) {
+				return client.TopicInfo{}, kafka.UnknownTopicOrPartition
+			}
 		})
 		It("should create the topic", func() {
-			admin.EXPECT().CreateTopic(
-				mock.Anything,
-				mock.Anything,
-				mock.Anything,
-				mock.Anything,
-			).Return(nil).Once()
+			admin.CreateTopicFunc = func(
+				context.Context,
+				string,
+				[]client.PartitionAssignment,
+				map[string]string,
+			) error {
+				return nil
+			}
 
 			_, err := topicService.Reconcile(context.Background())
 
 			Expect(err).NotTo(HaveOccurred())
+			Expect(admin.Calls("CreateTopic")).To(Equal(1))
 		})
 	})
 	Context("When topic exist", func() {
 		BeforeEach(func() {
-			admin.On("GetBrokers", mock.Anything).
-				Return([]client.BrokerInfo{
+			admin.GetBrokersFunc = func(context.Context) ([]client.BrokerInfo, error) {
+				return []client.BrokerInfo{
 					{ID: 1, Rack: "rack1"},
 					{ID: 2, Rack: "rack2"},
 					{ID: 3, Rack: "rack3"},
-				}, nil).
-				Maybe()
+				}, nil
+			}
 		})
 
 		Context("and partitions match brokers", func() {
 			BeforeEach(func() {
-				admin.EXPECT().GetTopic(mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
+				admin.GetTopicFunc = func(context.Context, string) (client.TopicInfo, error) {
+					return client.TopicInfo{
 						Name: "fake-topic",
 						Partitions: []client.PartitionAssignment{
 							{
@@ -97,33 +98,38 @@ var _ = Describe("Internal/Services", func() {
 								Replicas: []int{1, 2, 3},
 							},
 						},
-					}, nil).Maybe()
+					}, nil
+				}
 			})
 
 			It("reconcile the configuration", func() {
-				admin.EXPECT().UpdateTopicConfig(mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
+				admin.UpdateTopicConfigFunc = func(context.Context, string, map[string]string) error {
+					return nil
+				}
 
 				_, err := topicService.Reconcile(context.Background())
 				Expect(err).Should(BeNil())
+				Expect(admin.Calls("UpdateTopicConfig")).To(Equal(1))
 			})
 		})
 		Context("and partitions do not match brokers", func() {
 			BeforeEach(func() {
-				admin.EXPECT().GetTopic(mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: "fake-topic",
-						Partitions: []client.PartitionAssignment{
-							{
-								ID:       0,
-								Leader:   1,
-								Replicas: []int{1, 2, 3},
+				topicCalls := 0
+				admin.GetTopicFunc = func(context.Context, string) (client.TopicInfo, error) {
+					topicCalls++
+					if topicCalls == 1 {
+						return client.TopicInfo{
+							Name: "fake-topic",
+							Partitions: []client.PartitionAssignment{
+								{
+									ID:       0,
+									Leader:   1,
+									Replicas: []int{1, 2, 3},
+								},
 							},
-						},
-					}, nil).Once().Maybe()
-
-				admin.EXPECT().GetTopic(mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
+						}, nil
+					}
+					return client.TopicInfo{
 						Name: "fake-topic",
 						Partitions: []client.PartitionAssignment{
 							{
@@ -142,17 +148,29 @@ var _ = Describe("Internal/Services", func() {
 								Replicas: []int{1, 2, 3},
 							},
 						},
-					}, nil).Maybe()
+					}, nil
+				}
 
-				// To assert
-				admin.EXPECT().UpdateTopicConfig(mock.Anything, mock.Anything, mock.Anything).
-					Return(nil).Maybe()
-				admin.EXPECT().AssignPartitions(mock.Anything, mock.Anything, mock.Anything).
-					Return(nil).Maybe()
-				admin.EXPECT().AddPartitions(mock.Anything, mock.Anything, mock.Anything).
-					Return(nil).Maybe()
-				admin.EXPECT().RunLeaderElection(mock.Anything, mock.Anything, mock.Anything).
-					Return(nil).Maybe()
+				admin.UpdateTopicConfigFunc = func(context.Context, string, map[string]string) error {
+					return nil
+				}
+				admin.AssignPartitionsFunc = func(
+					context.Context,
+					string,
+					[]client.PartitionAssignment,
+				) error {
+					return nil
+				}
+				admin.AddPartitionsFunc = func(
+					context.Context,
+					string,
+					[]client.PartitionAssignment,
+				) error {
+					return nil
+				}
+				admin.RunLeaderElectionFunc = func(context.Context, string, []int) error {
+					return nil
+				}
 			})
 			It("Reconcile the topic", func() {
 				got, err := topicService.Reconcile(context.Background())
@@ -168,14 +186,14 @@ var _ = Describe("Internal/Services", func() {
 				}))
 
 				By("Reconciling the config")
-				admin.AssertNumberOfCalls(GinkgoT(), "UpdateTopicConfig", 1)
+				Expect(admin.Calls("UpdateTopicConfig")).To(Equal(1))
 
 				By("Reconciling the partitions")
-				admin.AssertNumberOfCalls(GinkgoT(), "AssignPartitions", 1)
-				admin.AssertNumberOfCalls(GinkgoT(), "AddPartitions", 1)
+				Expect(admin.Calls("AssignPartitions")).To(Equal(1))
+				Expect(admin.Calls("AddPartitions")).To(Equal(1))
 
 				By("Running a leader election")
-				admin.AssertNumberOfCalls(GinkgoT(), "RunLeaderElection", 1)
+				Expect(admin.Calls("RunLeaderElection")).To(Equal(1))
 			})
 		})
 	})

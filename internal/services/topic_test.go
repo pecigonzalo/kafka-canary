@@ -11,11 +11,10 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 
 	"github.com/pecigonzalo/kafka-canary/internal/canary"
 	"github.com/pecigonzalo/kafka-canary/internal/client"
-	"github.com/pecigonzalo/kafka-canary/internal/services/mocks"
+	"github.com/pecigonzalo/kafka-canary/internal/client/clienttest"
 )
 
 // Test_topicServiceMetrics tests the service expected metrics
@@ -41,7 +40,7 @@ func Test_topicServiceMetrics(t *testing.T) {
 
 	type fields struct {
 		initialized  bool
-		admin        *mocks.Admin
+		admin        *clienttest.Admin
 		canaryConfig *canary.Config
 		logger       *zerolog.Logger
 	}
@@ -58,7 +57,7 @@ func Test_topicServiceMetrics(t *testing.T) {
 		name    string
 		fields  fields
 		args    args
-		mocks   func(t *testing.T) *mocks.Admin
+		admin   func() *clienttest.Admin
 		metrics []metrics
 	}{
 		{
@@ -69,33 +68,31 @@ func Test_topicServiceMetrics(t *testing.T) {
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-					}, nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: mockTopic,
-					}, nil)
-
-				m.On("UpdateTopicConfig", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-
-				m.On("AssignPartitions", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-
-				m.On("AddPartitions", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-
-				m.On("RunLeaderElection", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: mockTopic,
-					}, nil)
-
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+						}, nil
+					},
+					GetTopicFunc: func(context.Context, string) (client.TopicInfo, error) {
+						return client.TopicInfo{
+							Name: mockTopic,
+						}, nil
+					},
+					UpdateTopicConfigFunc: func(context.Context, string, map[string]string) error {
+						return nil
+					},
+					AssignPartitionsFunc: func(context.Context, string, []client.PartitionAssignment) error {
+						return nil
+					},
+					AddPartitionsFunc: func(context.Context, string, []client.PartitionAssignment) error {
+						return nil
+					},
+					RunLeaderElectionFunc: func(context.Context, string, []int) error {
+						return nil
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 0},
@@ -113,21 +110,25 @@ func Test_topicServiceMetrics(t *testing.T) {
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-					}, nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{}, kafka.UnknownTopicOrPartition)
-
-				m.On("CreateTopic", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(errors.New("Some error"))
-
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+						}, nil
+					},
+					GetTopicFunc: func(context.Context, string) (client.TopicInfo, error) {
+						return client.TopicInfo{}, kafka.UnknownTopicOrPartition
+					},
+					CreateTopicFunc: func(
+						context.Context,
+						string,
+						[]client.PartitionAssignment,
+						map[string]string,
+					) error {
+						return errors.New("Some error")
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 1},
@@ -145,14 +146,14 @@ func Test_topicServiceMetrics(t *testing.T) {
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-					}, errors.New("Some error"))
-
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+						}, errors.New("Some error")
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 0},
@@ -170,18 +171,19 @@ func Test_topicServiceMetrics(t *testing.T) {
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-					}, nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: mockTopic,
-					}, errors.New("Some error"))
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+						}, nil
+					},
+					GetTopicFunc: func(context.Context, string) (client.TopicInfo, error) {
+						return client.TopicInfo{
+							Name: mockTopic,
+						}, errors.New("Some error")
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 0},
@@ -199,29 +201,28 @@ func Test_topicServiceMetrics(t *testing.T) {
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-						{ID: 2, Rack: "rack2"},
-					}, nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: mockTopic,
-						Partitions: []client.PartitionAssignment{{
-							ID:       1,
-							Leader:   0,
-							Replicas: []int{},
-						}},
-					}, nil)
-
-				m.On("AssignPartitions", mock.Anything, mock.Anything, mock.Anything).
-					Return(errors.New("Some error"))
-
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+							{ID: 2, Rack: "rack2"},
+						}, nil
+					},
+					GetTopicFunc: func(context.Context, string) (client.TopicInfo, error) {
+						return client.TopicInfo{
+							Name: mockTopic,
+							Partitions: []client.PartitionAssignment{{
+								ID:       1,
+								Leader:   0,
+								Replicas: []int{},
+							}},
+						}, nil
+					},
+					AssignPartitionsFunc: func(context.Context, string, []client.PartitionAssignment) error {
+						return errors.New("Some error")
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 0},
@@ -232,36 +233,35 @@ func Test_topicServiceMetrics(t *testing.T) {
 			},
 		},
 		{
-			name: "AlterTopicAssignmentError",
+			name: "AlterTopicConfigurationError",
 			fields: fields{
 				initialized:  false,
 				canaryConfig: &canary.Config{},
 				logger:       &zerolog.Logger{},
 			},
 			args: args{context.Background()},
-			mocks: func(t *testing.T) *mocks.Admin {
-				m := mocks.NewAdmin(t)
-
-				m.On("GetBrokers", mock.Anything).
-					Return([]client.BrokerInfo{
-						{ID: 1, Rack: "rack1"},
-						{ID: 2, Rack: "rack2"},
-					}, nil)
-
-				m.On("GetTopic", mock.Anything, mock.Anything).
-					Return(client.TopicInfo{
-						Name: mockTopic,
-						Partitions: []client.PartitionAssignment{{
-							ID:       1,
-							Leader:   0,
-							Replicas: []int{},
-						}},
-					}, nil)
-
-				m.On("UpdateTopicConfig", mock.Anything, mock.Anything, mock.Anything).
-					Return(errors.New("Some error"))
-
-				return m
+			admin: func() *clienttest.Admin {
+				return &clienttest.Admin{
+					GetBrokersFunc: func(context.Context) ([]client.BrokerInfo, error) {
+						return []client.BrokerInfo{
+							{ID: 1, Rack: "rack1"},
+							{ID: 2, Rack: "rack2"},
+						}, nil
+					},
+					GetTopicFunc: func(context.Context, string) (client.TopicInfo, error) {
+						return client.TopicInfo{
+							Name: mockTopic,
+							Partitions: []client.PartitionAssignment{{
+								ID:       1,
+								Leader:   0,
+								Replicas: []int{},
+							}},
+						}, nil
+					},
+					UpdateTopicConfigFunc: func(context.Context, string, map[string]string) error {
+						return errors.New("Some error")
+					},
+				}
 			},
 			metrics: []metrics{
 				{name: "topicCreationFailed", metric: topicCreationFailed, value: 0},
@@ -275,8 +275,7 @@ func Test_topicServiceMetrics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create all mock calls
-			tt.fields.admin = tt.mocks(t)
+			tt.fields.admin = tt.admin()
 
 			s := &topicService{
 				initialized:  tt.fields.initialized,
