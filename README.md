@@ -192,14 +192,14 @@ With Nix, run `nix develop` to enter the development shell.
     helm lint --strict charts/kafka-canary
     ```
 
-3. Create and push a semantic version tag:
+3. Create and push a semantic version tag. Push only the tag and do not create the GitHub release in the UI.
 
     ```bash
     git tag v1.0.0
     git push origin v1.0.0
     ```
 
-4. The Release workflow verifies the tag, runs GoReleaser, publishes container tags, and publishes the Helm chart to GHCR.
+4. The Release workflow runs the full Tests validation and lint against the tag. Then GoReleaser creates or replaces the GitHub release notes, and the workflow publishes the container image and Helm chart to GHCR.
 5. Verify the release artifacts, container tags, and chart version. Roll back with `helm rollback kafka-canary <revision>` or pin the previous image tag.
 
 ## Thanks

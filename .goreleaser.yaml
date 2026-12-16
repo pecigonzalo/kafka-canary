@@ -1,9 +1,5 @@
 version: 2
 
-before:
-  hooks:
-    - go mod tidy
-    - go generate ./...
 builds:
   - id: kafka-canary
     main: ./cmd/kafka-canary
@@ -12,7 +8,10 @@ builds:
       - CGO_ENABLED=0
     goos:
       - linux
-      - darwin # Only for local testing/development
+      - darwin # Published for local development use
+    goarch:
+      - amd64
+      - arm64
 changelog:
   use: github
   sort: asc
@@ -20,4 +19,4 @@ changelog:
 release:
   mode: replace
 snapshot:
-  version_template: "{{ incpatch .Version }}.{{.ShortCommit}}-next"
+  version_template: "{{ incpatch .Version }}-{{ .ShortCommit }}-next"
