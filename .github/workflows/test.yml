@@ -116,3 +116,5 @@ jobs:
       - uses: goreleaser/goreleaser-action@v7
         with:
           args: release --snapshot --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

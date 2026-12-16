@@ -46,10 +46,22 @@ jobs:
           cache: true
       - run: |
           go install github.com/vektra/mockery/v2@v2.53.8
+      - name: Generate release notes
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          args: release --clean --skip=publish,announce
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Format release notes
+        run: |
+          sed '1s/^## Changelog$/## What'\''s Changed/' dist/CHANGELOG.md > release-notes.md
+          tag=$(jq -r '.tag' dist/metadata.json)
+          previous=$(jq -r '.previous_tag' dist/metadata.json)
+          printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$previous" "$tag" >> release-notes.md
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
-          args: release --clean
+          args: release --clean --release-notes release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

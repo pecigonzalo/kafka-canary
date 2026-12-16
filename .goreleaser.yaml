@@ -13,5 +13,11 @@ builds:
     goos:
       - linux
       - darwin # Only for local testing/development
+changelog:
+  use: github
+  sort: asc
+  format: '{{ if contains .Message " (#" }}{{ $parts := split .Message " (#" }}{{ index $parts 0 }} by {{ with .Logins }}{{ . | englishJoin }}{{ else }}{{ .AuthorName }}{{ end }} in https://github.com/pecigonzalo/kafka-canary/pull/{{ trimsuffix (index $parts 1) ")" }}{{ else }}{{ .Message }} by {{ with .Logins }}{{ . | englishJoin }}{{ else }}{{ .AuthorName }}{{ end }} in https://github.com/pecigonzalo/kafka-canary/commit/{{ .SHA }}{{ end }}'
+release:
+  mode: replace
 snapshot:
   version_template: "{{ incpatch .Version }}.{{.ShortCommit}}-next"
