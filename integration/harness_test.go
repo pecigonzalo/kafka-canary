@@ -151,6 +151,22 @@ func waitForTopic(t *testing.T, admin client.Admin, topic string) {
 	}, 10*time.Second, 100*time.Millisecond)
 }
 
+func waitForTopicPartitions(t *testing.T, cluster *kafkaCluster, topic string, want int) {
+	t.Helper()
+	for _, address := range cluster.brokers {
+		address := address
+		require.Eventually(t, func() bool {
+			conn, err := kafka.Dial("tcp", address)
+			if err != nil {
+				return false
+			}
+			defer func() { _ = conn.Close() }()
+			partitions, err := conn.ReadPartitions(topic)
+			return err == nil && len(partitions) == want
+		}, 10*time.Second, 100*time.Millisecond)
+	}
+}
+
 func describeTopicConfig(t *testing.T, cluster *kafkaCluster, topic string) map[string]string {
 	t.Helper()
 

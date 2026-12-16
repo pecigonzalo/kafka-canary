@@ -26,15 +26,7 @@ func TestIntegrationMultiBrokerTopicLifecycle(t *testing.T) {
 	_, err = topicService.Reconcile(context.Background())
 	require.NoError(t, err)
 	waitForTopic(t, admin, topic)
-
-	require.Eventually(t, func() bool {
-		checkAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-		if err != nil {
-			return false
-		}
-		topicInfo, err := checkAdmin.GetTopic(context.Background(), topic)
-		return err == nil && len(topicInfo.Partitions) == 3
-	}, 10*time.Second, 100*time.Millisecond)
+	waitForTopicPartitions(t, cluster, topic, 3)
 
 	freshAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
 	require.NoError(t, err)

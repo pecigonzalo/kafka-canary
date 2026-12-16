@@ -3,7 +3,6 @@ package integration_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -81,14 +80,7 @@ func TestIntegrationTopicPartitionReconciliation(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, result.RefreshProducerMetadata)
 
-	require.Eventually(t, func() bool {
-		checkAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
-		if err != nil {
-			return false
-		}
-		topicInfo, err := checkAdmin.GetTopic(context.Background(), topic)
-		return err == nil && len(topicInfo.Partitions) == 3
-	}, 10*time.Second, 100*time.Millisecond)
+	waitForTopicPartitions(t, cluster, topic, 3)
 
 	freshAdmin, err := client.NewBrokerAdmin(cluster.connectorConfig())
 	require.NoError(t, err)
